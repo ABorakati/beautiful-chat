@@ -212,8 +212,9 @@ Devicon brand marks, and the file-manager link.
 | --- | --- | --- |
 | Appearance | Accent colour | Follow the Paseo theme, choose Jade, Violet, Amber, or Rose, or mix a custom colour with the hue strip or a hex value. |
 | Appearance | Use Paseo fonts | Use Paseo's interface and code fonts and its Code size on desktop and web. Empty font settings keep your plugin font choices. All monospace text uses one size: Paseo's Code size here, otherwise 12. |
-| Appearance | Interface font | Choose Inter or the system font. A font set in Paseo takes priority when Use Paseo fonts is on. |
+| Appearance | Interface font | Choose Inter, the system font, or any installed font family. A custom font takes priority over Paseo's; otherwise a font set in Paseo takes priority when Use Paseo fonts is on. On desktop and web every font falls back to a system face for characters it lacks, so Cyrillic, Greek or CJK text never drops to the browser's serif default. |
 | Appearance | Code font | Use Iosevka with ligatures, Iosevka with each symbol separate, or any installed font family. A custom font takes priority over Paseo's; otherwise a code font set in Paseo takes priority when Use Paseo fonts is on. |
+| Appearance | Web font stylesheet | Shown with a custom interface or code font, on desktop and web. An https link to CSS that declares web fonts, such as a Google Fonts `css2` URL; the families it declares can then be named as a custom font. |
 | Appearance | Text size | Small (90%), Default, Large (115%), or XL (130%) for every text style the plugin draws, including code and line heights. Icons keep their size. |
 | Appearance | Line spacing | Keep the original spacing with Compact. Balanced adds 15% and Spacious adds 30%. |
 | Appearance | Frosted glass | Blur card backgrounds where supported, or use solid surfaces. |

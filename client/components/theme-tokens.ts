@@ -22,11 +22,12 @@ export type PluginSurfaceColors = PluginTheme["colors"];
 export const radius = { card: 12, block: 8, chip: 5 } as const;
 
 /**
- * One family name per stack, never a comma-separated CSS list. On iOS and
- * Android `fontFamily` names a single family, and a list falls back to the
- * system face.
- * Fallbacks live in the `@font-face` `src` chain instead, so these names
- * always resolve to something.
+ * The embedded face names. On iOS and Android `fontFamily` names a single
+ * family, and a list falls back to the system face, so native styles use these
+ * names as they are. On web every family goes through `withFontFallback`: the
+ * embedded faces are Latin subsets, and without a fallback list the browser
+ * draws Cyrillic, Greek and CJK text in its default face (Times New Roman on
+ * Windows) in the middle of an Inter line.
  */
 export const fontMono = "OMP Iosevka";
 
@@ -38,6 +39,72 @@ export const fontMono = "OMP Iosevka";
  */
 export const fontCode = "OMP Iosevka Code";
 export const fontUi = "OMP Inter";
+
+/**
+ * Faces the browser walks, glyph by glyph, when the chosen family has no glyph
+ * for a character. `system-ui` alone resolves to Segoe UI, San Francisco or
+ * the desktop face; the names after it cover browsers that lack the keyword.
+ */
+const UI_FALLBACK_STACK =
+  'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Ubuntu, "Helvetica Neue", Arial, sans-serif';
+const MONO_FALLBACK_STACK =
+  'ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono", monospace';
+
+/** The characters Paseo strips from its own font fields: anything that could close the declaration. */
+export function sanitizeFontFamily(value: string): string {
+  return value.replace(/[<>{}();\\\r\n]/g, "").trim();
+}
+
+function quoteFamily(family: string): string {
+  const trimmed = family.trim();
+  if (!trimmed) return trimmed;
+  if (/^["']/.test(trimmed)) return trimmed;
+  // Generic keywords must stay bare; a quoted `monospace` names a font called "monospace".
+  if (/^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-\w+|-apple-system|emoji|math)$/i.test(trimmed)) {
+    return trimmed;
+  }
+  return `"${trimmed.replace(/"/g, "")}"`;
+}
+
+/**
+ * A family, or a comma-separated list of them, made safe for the platform. On
+ * web the list is quoted and followed by the fallback stack for its kind, so a
+ * glyph the chosen face lacks comes from a system face of the same kind rather
+ * than from the browser default. Native keeps only the first family, because
+ * React Native's `fontFamily` takes one name.
+ */
+export function withFontFallback(family: string, kind: "ui" | "mono"): string {
+  const families = sanitizeFontFamily(family)
+    .split(",")
+    .map(quoteFamily)
+    .filter(Boolean);
+  if (Platform.OS !== "web") {
+    return (families[0] ?? "").replace(/^["']|["']$/g, "") || (kind === "mono" ? fontMono : fontUi);
+  }
+  const stack = kind === "mono" ? MONO_FALLBACK_STACK : UI_FALLBACK_STACK;
+  return families.length > 0 ? `${families.join(", ")}, ${stack}` : stack;
+}
+
+/** The embedded faces with their fallbacks, for styles that sit outside the theme tokens. */
+export const fontUiStack = withFontFallback(fontUi, "ui");
+export const fontMonoStack = withFontFallback(fontMono, "mono");
+export const fontCodeStack = withFontFallback(fontCode, "mono");
+
+/**
+ * The chosen interface font. A custom family wins; otherwise Paseo's interface
+ * font, when Use Paseo fonts is on and one is set; otherwise the embedded Inter
+ * or the system face.
+ */
+export function resolveUiFont(preferences: EnhancerPreferences): string {
+  if (preferences.uiFont === "custom") {
+    const custom = sanitizeFontFamily(preferences.customUiFont);
+    if (custom) return withFontFallback(custom, "ui");
+  }
+  const host = preferences.hostFonts ? readHostFonts().ui : undefined;
+  if (host) return withFontFallback(host, "ui");
+  if (preferences.uiFont === "system") return Platform.OS === "web" ? UI_FALLBACK_STACK : "System";
+  return fontUiStack;
+}
 
 /** Compact keeps the original line height. */
 const LINE_SPACING = { compact: 1, balanced: 1.15, spacious: 1.3 } as const;
@@ -65,21 +132,22 @@ export function resolveCodeFonts(preferences: EnhancerPreferences): {
   mono: string;
 } {
   if (preferences.codeFont === "custom") {
-    // The same characters Paseo strips from its own font fields: anything
-    // that could close the declaration and start another. Native takes one
-    // family name; React Native Web passes the list through as raw CSS.
-    const custom = preferences.customCodeFont.replace(/[<>{}();\r\n]/g, "").trim();
+    // Native takes one family name; React Native Web passes the list through
+    // as raw CSS.
+    const custom = sanitizeFontFamily(preferences.customCodeFont);
     if (custom) {
-      const family =
-        Platform.OS === "web" ? `${custom}, monospace` : (firstFamily(custom) ?? custom);
+      const family = withFontFallback(custom, "mono");
       return { code: family, mono: family };
     }
   }
   const host = preferences.hostFonts ? readHostFonts().mono : undefined;
-  if (host) return { code: host, mono: host };
+  if (host) {
+    const family = withFontFallback(host, "mono");
+    return { code: family, mono: family };
+  }
   return preferences.codeFont === "plain"
-    ? { code: fontMono, mono: fontMono }
-    : { code: fontCode, mono: fontMono };
+    ? { code: fontMonoStack, mono: fontMonoStack }
+    : { code: fontCodeStack, mono: fontMonoStack };
 }
 
 export interface ExtendedThemeTokens {
@@ -255,7 +323,6 @@ export function buildThemeTokens(
   const danger = colors.statusDanger;
   const tint = isDark ? 0.1 : 0.08;
   const edge = isDark ? 0.22 : 0.18;
-  const host = preferences.hostFonts ? readHostFonts() : {};
   const leading = LINE_SPACING[preferences.lineSpacing];
   const textScale = preferences.textScale;
   const fs = (base: number) => Math.round(base * textScale * 2) / 2;
@@ -274,7 +341,7 @@ export function buildThemeTokens(
     leading,
     fontMono: codeFonts.mono,
     fontCode: codeFonts.code,
-    fontUi: host.ui ?? (preferences.uiFont === "system" ? "System" : fontUi),
+    fontUi: resolveUiFont(preferences),
     codeFontSize: scaledCodeFontSize,
     codeLineHeight: Math.round(scaledCodeFontSize * 1.5 * leading),
     textScale,

@@ -18,7 +18,8 @@ export const ACCENT_PRESETS = {
 
 /** `"custom"` follows `accentCustomColor`, which the picker edits. */
 export type AccentPreset = keyof typeof ACCENT_PRESETS | "custom";
-export type UiFontPreference = "inter" | "system";
+/** `custom` uses `customUiFont`. */
+export type UiFontPreference = "inter" | "system" | "custom";
 /**
  * `code` and `plain` are the embedded Iosevka with and without ligatures, and
  * `custom` uses `customCodeFont`. Paseo's own code font is followed through
@@ -86,6 +87,14 @@ export type BoldColorPreset = keyof typeof BOLD_COLOR_PRESETS | "custom";
 export interface EnhancerPreferences {
   accent: AccentPreset;
   uiFont: UiFontPreference;
+  /** A CSS font-family, read only when `uiFont` is `custom`. */
+  customUiFont: string;
+  /**
+   * An https stylesheet that declares web fonts (Google Fonts, Bunny Fonts,
+   * a self-hosted CSS file). Its families can then be named in the custom
+   * interface or code font. Web and desktop only.
+   */
+  customFontUrl: string;
   codeFont: CodeFontPreference;
   /** A CSS font-family, read only when `codeFont` is `custom`. */
   customCodeFont: string;
@@ -164,6 +173,8 @@ const STORAGE_KEY = "paseo/beautiful-chat/preferences/v1";
 export const DEFAULT_PREFERENCES: Readonly<EnhancerPreferences> = {
   accent: "host",
   uiFont: "inter",
+  customUiFont: "",
+  customFontUrl: "",
   codeFont: "code",
   customCodeFont: "",
   textScale: 1,

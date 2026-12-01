@@ -2,12 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { hostFontEscape } from "./components/host-font-escape";
+import { customFontStylesheetUrl } from "./components/embed-fonts";
 import {
   radius,
-  fontCode,
-  fontMono,
-  fontUi,
+  fontCodeStack,
+  fontMonoStack,
   resolveCodeFonts,
+  resolveUiFont,
   useThemeTokens,
   type ExtendedThemeTokens,
 } from "./components/theme-tokens";
@@ -580,14 +581,48 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
             />
             <ChoiceRow<UiFontPreference>
               title="Interface font"
-              description="Choose the font for prompts and card text."
+              description="Choose the font for prompts and card text. Custom takes any installed font family, or one from the web font stylesheet below."
               value={preferences.uiFont}
-              options={[{ value: "inter", label: "Inter" }, { value: "system", label: "System" }]}
-              renderPreview={(value) => <Text style={[styles.fontSample, { color: tokens.foreground, fontFamily: value === "inter" ? fontUi : "System" }]}>Aa</Text>}
-              hint={preferences.hostFonts ? "Paseo's interface font takes priority when it is set." : undefined}
+              options={[{ value: "inter", label: "Inter" }, { value: "system", label: "System" }, { value: "custom", label: "Custom" }]}
+              renderPreview={(value) => (
+                <Text
+                  style={[
+                    styles.fontSample,
+                    { color: tokens.foreground, fontFamily: resolveUiFont({ ...preferences, uiFont: value, hostFonts: false }) },
+                  ]}
+                >
+                  Aa Яя
+                </Text>
+              )}
+              hint={
+                preferences.hostFonts && preferences.uiFont !== "custom"
+                  ? "Paseo's interface font takes priority when it is set. A custom font takes priority over it."
+                  : undefined
+              }
               onChange={(uiFont) => updateEnhancerPreferences({ uiFont })}
               tokens={tokens}
             />
+            {preferences.uiFont === "custom" ? (
+              <TextInput
+                accessibilityLabel="Custom interface font family"
+                value={preferences.customUiFont}
+                onChangeText={(customUiFont) => updateEnhancerPreferences({ customUiFont })}
+                placeholder="IBM Plex Sans"
+                placeholderTextColor={tokens.foregroundSubtle}
+                autoCapitalize="none"
+                autoCorrect={false}
+                spellCheck={false}
+                style={[
+                  styles.fontInput,
+                  {
+                    color: tokens.foreground,
+                    backgroundColor: tokens.surface2,
+                    borderColor: tokens.borderSubtle,
+                    fontFamily: tokens.fontUi,
+                  },
+                ]}
+              />
+            ) : null}
             <ChoiceRow<CodeFontPreference>
               title="Code font"
               description="The face for code, diffs, terminal output, and every other monospace surface. Ligatures join code symbols in code blocks only; Literal shows each symbol separately. Custom takes any installed font family."
@@ -603,8 +638,8 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
                         value === "custom"
                           ? resolveCodeFonts({ ...preferences, codeFont: "custom", hostFonts: false }).code
                           : value === "code"
-                            ? fontCode
-                            : fontMono,
+                            ? fontCodeStack
+                            : fontMonoStack,
                     },
                   ]}
                 >
@@ -639,6 +674,36 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
                   },
                 ]}
               />
+            ) : null}
+            {Platform.OS === "web" && (preferences.uiFont === "custom" || preferences.codeFont === "custom") ? (
+              <View style={styles.fontUrlBlock}>
+                <Text style={[styles.fontUrlLabel, { color: tokens.foregroundMuted, fontFamily: tokens.fontUi }]}>
+                  Web font stylesheet (optional). An https link to CSS that declares the fonts, such as a Google Fonts css2 URL; then type the family name above.
+                </Text>
+                <TextInput
+                  accessibilityLabel="Web font stylesheet URL"
+                  value={preferences.customFontUrl}
+                  onChangeText={(customFontUrl) => updateEnhancerPreferences({ customFontUrl })}
+                  placeholder="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&display=swap"
+                  placeholderTextColor={tokens.foregroundSubtle}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  spellCheck={false}
+                  inputMode="url"
+                  style={[
+                    styles.fontInput,
+                    {
+                      color: tokens.foreground,
+                      backgroundColor: tokens.surface2,
+                      borderColor:
+                        preferences.customFontUrl.trim() && !customFontStylesheetUrl(preferences.customFontUrl)
+                          ? tokens.dangerBorder
+                          : tokens.borderSubtle,
+                      fontFamily: tokens.fontMono,
+                    },
+                  ]}
+                />
+              </View>
             ) : null}
             <ChoiceRow<(typeof TEXT_SIZE_OPTIONS)[number]["value"]>
               title="Text size"
@@ -907,6 +972,8 @@ const styles = StyleSheet.create({
   optionLabel: { fontSize: 12, lineHeight: 16, fontWeight: "600" },
   fontSample: { fontSize: 28, lineHeight: 36 },
   codeSample: { fontSize: 16, lineHeight: 24 },
+  fontUrlBlock: { gap: 6 },
+  fontUrlLabel: { fontSize: 12, lineHeight: 17 },
   fontInput: { minHeight: 44, borderWidth: 1, borderRadius: radius.block, paddingHorizontal: 12, paddingVertical: 8, fontSize: 13 },
   spacingSample: { width: "100%", maxWidth: 72 },
   sampleLine: { width: "100%", height: 4, borderRadius: radius.chip },
