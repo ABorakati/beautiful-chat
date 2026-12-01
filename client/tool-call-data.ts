@@ -314,14 +314,104 @@ interface AskOption {
   recommended?: boolean;
 }
 
+const HTML_ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+};
+
+function decodeHtml(text: string): string {
+  return text.replace(
+    /&(?:#x([0-9a-f]+)|#([0-9]+)|(amp|lt|gt|quot|apos|nbsp));/gi,
+    (entity, hex?: string, dec?: string, named?: string) => {
+      if (named) return HTML_ENTITIES[named.toLowerCase()] ?? entity;
+      const codePoint = hex ? Number.parseInt(hex, 16) : dec ? Number.parseInt(dec, 10) : Number.NaN;
+      if (
+        !Number.isFinite(codePoint) ||
+        codePoint <= 0 ||
+        codePoint > 0x10ffff ||
+        (codePoint >= 0xd800 && codePoint <= 0xdfff)
+      ) {
+        return entity;
+      }
+      return String.fromCodePoint(codePoint);
+    },
+  );
+}
+
+function htmlText(html: string): string {
+  return decodeHtml(html.replace(/<[^>]*>/g, " "))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function parseHtmlAttrs(tag: string): Map<string, string> {
+  const attrs = new Map<string, string>();
+  const body = tag.replace(/^<\S+/, "").replace(/\/?>$/, "");
+  const attrRe = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+  for (const match of body.matchAll(attrRe)) {
+    const name = match[1]?.toLowerCase();
+    if (!name || attrs.has(name)) continue;
+    const raw = match[2] ?? match[3] ?? match[4] ?? "";
+    attrs.set(name, decodeHtml(raw));
+  }
+  return attrs;
+}
+
+/**
+ * Since omp 18.18.3 the ask tool sends one HTML form (`{ html }`) instead of
+ * the legacy `questions` list. The title comes from the intro paragraphs (or
+ * `<legend>` when no `<p>` is present) and each radio or checkbox input becomes
+ * an option; its label is the text after the input tag, up to the next control.
+ */
+export function parseAskHtml(html: string): { question: string; options: AskOption[] } | null {
+  const paragraphs = Array.from(html.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi), (match) =>
+    htmlText(match[1] ?? ""),
+  ).filter(Boolean);
+  const introParts =
+    paragraphs.length > 0
+      ? paragraphs
+      : Array.from(html.matchAll(/<legend\b[^>]*>([\s\S]*?)<\/legend>/gi), (match) =>
+          htmlText(match[1] ?? ""),
+        ).filter(Boolean);
+  const question =
+    introParts.join(" ").replace(/\s+/g, " ").trim().split(/(?<=[.?!])\s/)[0] ?? "";
+  const options = Array.from(html.matchAll(/<input\b[^>]*>/gi)).flatMap((match, index) => {
+    const attrs = parseHtmlAttrs(match[0]);
+    if (!/^(?:radio|checkbox)$/i.test(attrs.get("type") ?? "")) return [];
+    if (attrs.has("disabled")) return [];
+    const rest = html.slice((match.index ?? 0) + match[0].length);
+    const stop = /<input\b[^>]*>|<\/?label\b[^>]*>|<\/?fieldset\b[^>]*>|<\/form>/i.exec(rest);
+    const label = htmlText(stop ? rest.slice(0, stop.index) : rest);
+    if (!label) return [];
+    return [
+      {
+        id: attrs.get("value") || `opt-${index}`,
+        label,
+        ...(attrs.has("checked") ? { recommended: true } : {}),
+      },
+    ];
+  });
+  if (!question && options.length === 0) return null;
+  return { question, options };
+}
+
 /**
  * The ask tool nests its prompt under `questions`, so reading `input.question`
- * finds nothing and the options never reach the callout.
+ * finds nothing and the options never reach the callout. omp 18.18.3+ instead
+ * sends one HTML form under `html`, which `parseAskHtml` unfolds first.
  */
 export function extractAskQuestion(input: Record<string, unknown>): {
   question: string;
   options: AskOption[];
 } | null {
+  if (typeof input.html === "string") {
+    const parsed = parseAskHtml(input.html);
+    if (parsed) return parsed;
+  }
   const raw = Array.isArray(input.questions)
     ? (input.questions[0] as Record<string, unknown> | undefined)
     : typeof input.question === "string"
