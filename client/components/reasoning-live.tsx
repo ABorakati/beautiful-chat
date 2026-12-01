@@ -163,7 +163,7 @@ export function useReasoningRowVisible(
 }
 
 const PAGE = 200;
-// Scan at most 1,000 entries. Keep unmatched older cards visible beyond this limit.
+// Scan at most 1,000 entries. Fail open and keep all reasoning cards visible beyond this limit.
 const MAX_PAGES = 5;
 type NoteItem = (
   item: { type: string; text?: unknown },

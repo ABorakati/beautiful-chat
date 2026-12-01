@@ -824,7 +824,7 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
             />
             <ToggleRow
               title="Show only final reasoning per turn"
-              description="Show only the latest reasoning summary for each turn once the agent feed identifies a newer one. Keep summaries visible while streaming or while the feed is unavailable."
+              description="Show only the latest reasoning summary for each turn once the agent feed identifies a newer one. Summaries stay visible while streaming, while the feed is unavailable, or in threads over 1,000 entries."
               value={preferences.latestReasoningOnly}
               onChange={(latestReasoningOnly) => updateEnhancerPreferences({ latestReasoningOnly })}
               tokens={tokens}
