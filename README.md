@@ -16,6 +16,18 @@ them.
 paseo plugin install ABorakati/beautiful-chat
 ```
 
+The bare `owner/slug` installs the **Paseo registry-pinned** revision (reviewed in
+[`getpaseo/plugins`](https://github.com/getpaseo/plugins)). Because Git registry entries are
+updated manually per release, `paseo plugin update beautiful-chat` tracks that registry pin rather
+than every commit on `main`.
+
+If you want the latest `main` directly from Git (skipping registry review and tracking the default
+branch on future `paseo plugin update` runs), install with the `git:` prefix instead:
+
+```bash
+paseo plugin install git:ABorakati/beautiful-chat
+```
+
 The manifest requires Paseo `>=0.16.0`. Open **Settings → Plugins → Beautiful Chat** for the
 accent, fonts, frosted glass, and prompt bubble options.
 
