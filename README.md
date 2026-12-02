@@ -57,10 +57,12 @@ quotes so Explorer accepts spaces and commas.
 
 A read of a `.png` carries no bytes through the timeline, so the host draws it as an empty code
 block with a language badge. This card draws the file instead: a picture mark, the path as a link,
-the pixel size and file size read from the header, and an eye control that hides the thumbnail. The
+the pixel size and file size read from the header, and an eye control that hides the picture. The
 bytes come from the plugin's own daemon-side RPC (`file.image`), which is the only side that can
 reach the file; PNG, JPEG, GIF, WebP, AVIF, BMP, ICO and SVG are recognised, and anything past
-3 MB reports its size rather than inlining a data URI.
+3 MB reports its size rather than inlining a data URI. Pressing the picture opens Paseo's own
+image viewer, with zoom, pan and reset; Escape closes it. The plugin draws the picture through
+Paseo's markdown renderer to get that viewer, so the size and press behaviour are the host's.
 
 ![Image read](docs/images/tool-image.png)
 
@@ -191,7 +193,7 @@ actions the host owns.
 ### Prompt bubble
 
 The authored turn on a raised theme surface with a square tail, a copy button, and the turn's token
-usage.
+usage. Attached images are drawn the same way, so pressing one opens Paseo's image viewer.
 
 ![Prompt bubble](docs/images/user.png)
 

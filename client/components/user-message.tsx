@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
-import { View, Text, Pressable, StyleSheet, Image } from "react-native";
+import { View, Text, Pressable, StyleSheet } from "react-native";
+import { Markdown } from "@getpaseo/plugin/client/ui";
 import { CopyFallbackDialog, copyTouchTarget, useCopyText } from "./copy-feedback";
 import { Glyph } from "./glyph";
 import { Pop } from "./motion";
@@ -7,6 +8,7 @@ import { radius } from "./theme-tokens";
 import type { ExtendedThemeTokens } from "./theme-tokens";
 import { selectableSurface } from "./selection";
 import { selectionSurface } from "./selection-actions";
+import { markdownImage } from "../markdown-image-source";
 
 export interface TurnUsage {
   inputTokens?: number;
@@ -19,7 +21,7 @@ export interface TurnUsage {
 interface UserMessageProps {
   text: string;
   timestamp?: Date;
-  /** Pasted or attached images, as anything `<Image>` accepts. */
+  /** Pasted or attached images, as `data:`, `blob:`, `file:` or `http(s)` URIs. */
   images?: string[];
   tokens: ExtendedThemeTokens;
   /** Absent until the turn reports usage, and absent entirely for turns this
@@ -178,14 +180,6 @@ export function UserMessage({
           marginTop: 8,
           gap: 6,
         },
-        image: {
-          width: "100%",
-          // Tall enough to read, bounded so a screenshot cannot take over
-          // the thread.
-          height: 200,
-          borderRadius: radius.block,
-          backgroundColor: tokens.userBorder,
-        },
         usageRow: {
           flexDirection: "row",
           alignItems: "center",
@@ -265,13 +259,7 @@ export function UserMessage({
         {images?.length ? (
           <View style={styles.imageRow}>
             {images.map((uri) => (
-              <Image
-                key={uri}
-                source={{ uri }}
-                style={styles.image}
-                resizeMode="contain"
-                accessibilityLabel="Attached image"
-              />
+              <Markdown key={uri}>{markdownImage(uri, "Attached image")}</Markdown>
             ))}
           </View>
         ) : null}

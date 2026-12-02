@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from "react";
-import { View, Text, Pressable, Image, StyleSheet } from "react-native";
+import { View, Text, Pressable, StyleSheet } from "react-native";
+import { Markdown } from "@getpaseo/plugin/client/ui";
 import { Glyph } from "./glyph";
 import { radius } from "./theme-tokens";
 import type { ExtendedThemeTokens } from "./theme-tokens";
 import { unselectable } from "./selection";
 import type { ImageFile } from "../image-file";
+import { markdownImage } from "../markdown-image-source";
 
 interface ImagePreviewProps {
   /** The path as the tool reported it, selector and all. */
@@ -15,9 +17,6 @@ interface ImagePreviewProps {
   /** Shows the file in the machine's own file manager. */
   onReveal?: () => void;
 }
-
-/** The tallest a thumbnail grows. Past this the image scales down to fit. */
-const MAX_HEIGHT = 280;
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -33,9 +32,8 @@ function formatBytes(bytes: number): string {
  * badge — text chrome around nothing. The bytes come from the plugin's own
  * daemon-side RPC, which is the only side that can reach the file.
  *
- * The thumbnail keeps the file's aspect ratio when the header gave one, and
- * falls back to a fixed box when the header could not be read: an image that
- * loads but reports no size still has to occupy an honest amount of room.
+ * The picture itself is drawn by Paseo's markdown renderer, so pressing it
+ * opens the host's own image viewer with zoom and pan.
  */
 export function ImagePreview({ path, file, tokens, onReveal }: ImagePreviewProps) {
   const [shown, setShown] = useState(true);
@@ -110,7 +108,6 @@ export function ImagePreview({ path, file, tokens, onReveal }: ImagePreviewProps
           justifyContent: "center",
           backgroundColor: tokens.surface0,
         },
-        image: { width: "100%", height: MAX_HEIGHT },
         message: {
           fontFamily: tokens.fontUi,
           fontSize: tokens.fs(11.5),
@@ -124,20 +121,6 @@ export function ImagePreview({ path, file, tokens, onReveal }: ImagePreviewProps
   const chips: string[] = [];
   if (file?.width && file.height) chips.push(`${file.width} × ${file.height}`);
   if (file?.bytes) chips.push(formatBytes(file.bytes));
-
-  // Size from the image's own pixels: a box sized by width alone letterboxes a
-  // tall image inside empty sides, and a fixed height blows a 32 px icon up to
-  // eight times its size. Height leads, width follows the ratio, and the
-  // container clamps anything too wide.
-  const ratio = file?.width && file.height ? file.width / file.height : null;
-  const frame =
-    ratio !== null && file?.height
-      ? {
-          height: Math.min(MAX_HEIGHT, file.height),
-          aspectRatio: ratio,
-          maxWidth: "100%" as const,
-        }
-      : styles.image;
 
   return (
     <View style={styles.container}>
@@ -185,12 +168,7 @@ export function ImagePreview({ path, file, tokens, onReveal }: ImagePreviewProps
         <Text style={styles.message}>{file.error ?? "The image could not be read."}</Text>
       ) : shown ? (
         <View style={styles.canvas}>
-          <Image
-            source={{ uri: file.dataUri }}
-            style={frame}
-            resizeMode="contain"
-            accessibilityLabel={path}
-          />
+          <Markdown>{markdownImage(file.dataUri, path)}</Markdown>
         </View>
       ) : null}
     </View>
