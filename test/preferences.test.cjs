@@ -452,3 +452,22 @@ test("assistant transformer leaves Mermaid diagrams to the native host", async (
     cleanup();
   }
 });
+
+test("userBubbleVariant defaults to glass and persists all four variants", async () => {
+  const server = host();
+  const first = harness("web").preferences;
+  await first.initializeEnhancerPreferences(server.rpc);
+  assert.equal(first.getEnhancerPreferences().userBubbleVariant, "glass");
+
+  for (const variant of ["panel", "accent", "rail", "glass"]) {
+    await first.updateEnhancerPreferences({ userBubbleVariant: variant });
+    assert.equal(first.getEnhancerPreferences().userBubbleVariant, variant);
+  }
+
+  await first.updateEnhancerPreferences({ userBubbleVariant: "rail" });
+  const second = harness("ios").preferences;
+  await second.initializeEnhancerPreferences(server.rpc);
+  assert.equal(second.getEnhancerPreferences().userBubbleVariant, "rail");
+
+  assert.throws(() => first.updateEnhancerPreferences({ userBubbleVariant: "unknown" }));
+});

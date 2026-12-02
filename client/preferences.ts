@@ -26,6 +26,7 @@ export type UiFontPreference = "inter" | "system";
  */
 export type CodeFontPreference = "code" | "plain" | "custom";
 export type MarkdownVariantPreference = "document" | "compact" | "terminal";
+export type UserBubbleVariantPreference = "panel" | "accent" | "glass" | "rail";
 export type LineSpacingPreference = "compact" | "balanced" | "spacious";
 
 /** The groups of tool card a reader can fold separately. */
@@ -108,6 +109,8 @@ export interface EnhancerPreferences {
    * hands prompts back to the host, whose own bubble still shows them.
    */
   enhancedUserBubble: boolean;
+  /** Which surface style the enhanced prompt bubble uses. */
+  userBubbleVariant: UserBubbleVariantPreference;
   /**
    * The Copy / Add to chat bar that follows a highlight. Web and desktop only:
    * iOS and Android route selection through the platform's own menu, which the
@@ -172,6 +175,7 @@ export const DEFAULT_PREFERENCES: Readonly<EnhancerPreferences> = {
   lineSpacing: "compact",
   pointerGlow: true,
   enhancedUserBubble: true,
+  userBubbleVariant: "glass",
   selectionActions: true,
   confirmOpenPath: true,
   assistantMarkdown: true,

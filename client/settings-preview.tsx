@@ -88,6 +88,7 @@ export function SettingsPreview({
             text="Use clear text and keep the code easy to read."
             tokens={tokens}
             foldAfterLines={preferences.promptFoldLimit}
+            variant={preferences.userBubbleVariant}
           />
         ) : (
           <Text style={[styles.note, textStyle]}>Paseo draws the prompt with its own bubble.</Text>

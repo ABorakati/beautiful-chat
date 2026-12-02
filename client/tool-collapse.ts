@@ -24,6 +24,21 @@ function bodyLines(data: ToolCalloutData): number {
         ? data.mcp.result
         : JSON.stringify(data.mcp.result ?? "", null, 2))
     : undefined;
+  const waitLines = data.wait
+    ? lineCount(data.wait.output) +
+      data.wait.jobs.length * 2 +
+      (data.wait.settledJob ? 2 : 0) +
+      (data.wait.hint ? 1 : 0)
+    : 0;
+  const evalStepLines = (data.evalData?.steps ?? []).reduce(
+    (sum, step) =>
+      sum +
+      lineCount(step.code) +
+      lineCount(step.output) +
+      lineCount(step.error) +
+      (step.logs?.length ?? 0),
+    0,
+  );
   return (
     lineCount(data.shell?.command ?? data.command) +
     lineCount(data.shell?.stdout) +
@@ -33,7 +48,13 @@ function bodyLines(data: ToolCalloutData): number {
     lineCount(data.output) +
     lineCount(data.text) +
     lineCount(mcp) +
-    (data.cells ?? []).reduce((sum, cell) => sum + lineCount(cell.code) + lineCount(cell.output), 0)
+    waitLines +
+    (evalStepLines > 0
+      ? evalStepLines
+      : (data.cells ?? []).reduce(
+          (sum, cell) => sum + lineCount(cell.code) + lineCount(cell.output),
+          0,
+        ))
   );
 }
 

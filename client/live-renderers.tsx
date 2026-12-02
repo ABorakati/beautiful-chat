@@ -151,6 +151,7 @@ export function LiveToolCallRenderer({
         defaultExpanded={isExpanded}
         onRevealPath={handleRevealPath}
         imageFile={imageFile}
+        startedAt={timestamp.getTime()}
       />
       <ChecklistFeed agentId={agentId} />
       <ReasoningFeed agentId={agentId} />
@@ -471,6 +472,7 @@ export function LiveUserMessageRenderer({
           usage={observedLive ? usage : null}
           pending={running && !frozen}
           foldAfterLines={preferences.promptFoldLimit}
+          variant={preferences.userBubbleVariant}
         />
       )}
       <ChecklistFeed agentId={agentId} />
