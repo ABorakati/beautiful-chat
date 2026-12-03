@@ -77,6 +77,7 @@ export type ToolCallKind =
   | "edit"
   | "write"
   | "eval"
+  | "wait"
   | "task"
   | "ask"
   | "hub"
@@ -365,6 +366,75 @@ export interface EvalCell {
   output?: string;
 }
 
+/** High-level outcome of an omp `wait` call. */
+export type WaitOutcome =
+  | "waiting"
+  | "completed"
+  | "failed"
+  | "still_running"
+  | "interrupted"
+  | "idle";
+
+/** One background job, service, or subagent reported by `wait`. */
+export interface WaitJobEntry {
+  id?: string;
+  kind?: string;
+  status?: string;
+  label: string;
+  age?: string;
+  duration?: string;
+}
+
+/** Parsed data for an omp `wait` panel. */
+export interface WaitData {
+  outcome: WaitOutcome;
+  summary: string;
+  window?: string;
+  elapsed?: string;
+  settledJob?: WaitJobEntry;
+  jobs: WaitJobEntry[];
+  jobsKind?: "running" | "finished";
+  output?: string;
+  hint?: string;
+  notice?: string;
+}
+
+/** Highlighting format inferred for one eval output block. */
+export type EvalOutputFormat =
+  | "json"
+  | "diff"
+  | "python"
+  | "typescript"
+  | "rust"
+  | "html"
+  | "yaml"
+  | "traceback"
+  | "terminal";
+
+/** One cell, phase, or output section inside an eval call. */
+export interface EvalStep {
+  title?: string;
+  status?: "running" | "completed" | "failed";
+  duration?: string;
+  code?: string;
+  language?: string;
+  logs?: string[];
+  output?: string;
+  outputFormat?: EvalOutputFormat;
+  error?: string;
+}
+
+/** Parsed data for an enhanced omp `eval` (or `rust`) panel. */
+export interface EvalData {
+  kernel?: string;
+  title?: string;
+  reset?: boolean;
+  steps: EvalStep[];
+  durationMs?: number;
+  error?: string;
+  streaming?: boolean;
+}
+
 /**
  * A `github` device call: one op, the arguments it was given, and whatever the
  * op answered with.
@@ -488,6 +558,10 @@ export interface ToolCalloutData {
   advisor?: AdvisorData;
   /** Present on a telemetry row, which the renderer draws without tool chrome. */
   telemetry?: StatusLineData;
+  /** Present on an omp `wait` card. */
+  wait?: WaitData;
+  /** Present on an enhanced `eval` card. */
+  evalData?: EvalData;
   /**
    * The host's `detail.text` for a `plain_text` call. A `note` card draws it as
    * prose; a `system` card hands it to the envelope parser first.

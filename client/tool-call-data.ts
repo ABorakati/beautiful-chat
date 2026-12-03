@@ -11,6 +11,7 @@ import type {
   AdvisorData,
   AdvisorNote,
   EvalCell,
+  EvalData,
   GitHubToolData,
   HubData,
   McpToolData,
@@ -19,11 +20,13 @@ import type {
   StatusLineData,
   ToolCallKind,
   ToolCalloutData,
+  WaitData,
 } from "../shared/contracts";
 import { buildUnifiedDiffText } from "./components/diff-text";
+import { buildEvalData } from "./eval-details";
 import { buildGitHubData } from "./github-request";
 import { buildHubData } from "./hub-details";
-
+import { buildWaitData } from "./wait-details";
 type JsonValue = boolean | null | number | string | JsonValue[] | { [key: string]: JsonValue };
 
 export function toJsonValue(value: unknown): JsonValue {
@@ -154,7 +157,8 @@ export function extractEvalCells(
 /** Kernel ids are short; the highlighter names dialects in full. */
 function normalizeKernel(language: string): string {
   const id = language.toLowerCase();
-  if (id === "py" || id === "python") return "python";
+  if (id === "py" || id === "python" || id === "python3") return "python";
+  if (id === "rs" || id === "rust") return "rust";
   return "typescript";
 }
 
@@ -749,7 +753,7 @@ export function buildToolCalloutData(data: ToolCallPayload): ToolCalloutData {
     data.status === "failed" && typeof data.error === "string" && data.error.trim()
       ? data.error
       : undefined;
-  const durationMs =
+  let durationMs =
     typeof detail.durationMs === "number" ? detail.durationMs : extractEvalDuration(output);
   let toolKind: ToolCallKind = "generic";
   let hub: HubData | undefined;
@@ -758,13 +762,14 @@ export function buildToolCalloutData(data: ToolCallPayload): ToolCalloutData {
   let paseo: PaseoToolData | undefined;
   let github: GitHubToolData | undefined;
   let evalCells: EvalCell[] = [];
+  let evalData: EvalData | undefined;
+  let wait: WaitData | undefined;
   let askOptions: AskOption[] = [];
   let askAnswer: string[] = [];
   let advisor: AdvisorData | undefined;
   let telemetry: StatusLineData | undefined;
   let text: string | undefined;
   let title = data.name || "tool";
-
   const isGitHubTool =
     rawName === "github" ||
     detailType === "github" ||
@@ -796,16 +801,47 @@ export function buildToolCalloutData(data: ToolCallPayload): ToolCalloutData {
     toolKind = "system";
     text = plainText;
     title = plainLabel ?? customType;
+  } else if (rawName === "wait") {
+    toolKind = "wait";
+    const parsedWait = buildWaitData({
+      status: data.status,
+      label: plainLabel ?? asString(detail.label),
+      text: plainText ?? outputText,
+      detail,
+      output,
+      errorText,
+      durationMs,
+    });
+    wait = parsedWait.wait;
+    title = parsedWait.title;
+    if (parsedWait.durationMs !== undefined) durationMs = parsedWait.durationMs;
+  } else if (rawName === "eval" || rawName === "rust") {
+    toolKind = "eval";
+    evalCells = extractEvalCells(detail, input, output);
+    const parsedEval = buildEvalData({
+      rawName,
+      status: data.status,
+      detail,
+      input,
+      output,
+      outputText,
+      plainLabel,
+      plainText,
+      errorText,
+      durationMs,
+      extractedCells: evalCells,
+    });
+    evalData = parsedEval.evalData;
+    title = parsedEval.title;
+    if (parsedEval.durationMs !== undefined) durationMs = parsedEval.durationMs;
   } else if (plainText !== undefined) {
-    // omp reports `wait`, `think`, `yield`, `ask` and every opaque device tool
-    // as prose in `detail.text`. Ignoring that field is what left those cards
-    // blank.
+    // omp reports `think`, `yield`, `ask` and opaque device tools as prose in
+    // `detail.text`. Ignoring that field is what left those cards blank.
     toolKind = "note";
     text = plainText;
     title = plainLabel ?? (data.name || "note");
   } else if (isGitHubTool) {
     toolKind = "github";
-    // A device call is a write: `content` is the request, and the tool's own
     // result text is the reply. They are read separately here because the
     // generic `code` extraction prefers whichever it finds first, which drew
     // the request twice and the answer never.
@@ -856,11 +892,6 @@ export function buildToolCalloutData(data: ToolCallPayload): ToolCalloutData {
     toolKind = "hub";
     title = `Hub: ${String(input.op || "operation")}`;
     hub = buildHubData(input, outputText, output);
-  } else if (rawName === "eval") {
-    toolKind = "eval";
-    evalCells = extractEvalCells(detail, input, output);
-    const cellTitle = evalCells.find((cell) => cell.title)?.title;
-    title = cellTitle ? `Eval: ${cellTitle}` : "Eval Kernel";
   } else if (rawName === "task") {
     toolKind = "task";
     subagent = buildSubagentBatch(input);
@@ -890,10 +921,20 @@ export function buildToolCalloutData(data: ToolCallPayload): ToolCalloutData {
         : languageFromPath(filePath),
     // A github card reads its typed record; leaving `code` and `output` set
     // would draw the request and the reply a second time.
-    code: toolKind === "github" || toolKind === "generic" ? undefined : code,
+    code:
+      toolKind === "github" ||
+      toolKind === "generic" ||
+      toolKind === "wait" ||
+      toolKind === "eval"
+        ? undefined
+        : code,
     diff,
     output:
-      toolKind === "github" || toolKind === "generic" || evalCells.length > 0
+      toolKind === "github" ||
+      toolKind === "generic" ||
+      toolKind === "wait" ||
+      toolKind === "eval" ||
+      evalCells.length > 0
         ? undefined
         : outputText || errorText,
     cells: evalCells.length > 0 ? evalCells : undefined,
@@ -908,6 +949,8 @@ export function buildToolCalloutData(data: ToolCallPayload): ToolCalloutData {
     github,
     advisor,
     telemetry,
+    wait,
+    evalData,
     text,
     // Only the generic card draws the raw call, so no typed card shows a
     // payload twice.

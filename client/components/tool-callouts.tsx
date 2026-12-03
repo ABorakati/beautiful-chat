@@ -7,12 +7,15 @@ import { surfaceProps } from "./view-props";
 import { glowing } from "./glow";
 import { Rotate } from "./motion";
 import { Breathe } from "./breathe";
+import { AnimatedHourglass } from "./hourglass";
 import { PulseDot } from "./pulse-dot";
 import { radius } from "./theme-tokens";
 import type { ExtendedThemeTokens } from "./theme-tokens";
 import { HubCallout } from "./hub-callout";
 import { PaseoToolCallout } from "./paseo-tool-callouts";
 import { AdvisorCallout } from "./advisor-callout";
+import { WaitCallout, WaitStandaloneCard, isStandaloneWait } from "./wait-callout";
+import { EvalCallout, EvalStandaloneCard, isStandaloneEval } from "./eval-callout";
 import { SyntaxHighlightBlock, renderTerminalOutput } from "./syntax-highlight";
 import { FileTypeLogo } from "./file-type-logo";
 import { ImagePreview } from "./image-preview";
@@ -21,8 +24,9 @@ import { isImagePath } from "../image-file";
 import type { ImageFile } from "../image-file";
 import { selectableSurface, unselectable } from "./selection";
 import { selectionCodeText, selectionSurface } from "./selection-actions";
-import type { ToolCalloutData } from "../../shared/contracts";
-
+import { detectEvalOutputFormat, kernelBadgeLabel } from "../eval-details";
+import { formatWaitDuration } from "../wait-details";
+import type { EvalData, ToolCalloutData } from "../../shared/contracts";
 /** A string is drawn as it is; anything else as pretty JSON. */
 function formatRawPayload(value: unknown): string {
   return typeof value === "string" ? value : JSON.stringify(value, null, 2);
@@ -37,6 +41,7 @@ function getToolIconName(tool: string): string {
   if (tool === "edit" || tool === "write") return "Pencil";
   if (tool === "thinking" || tool === "advisor") return "Brain";
   if (tool === "eval") return "Play";
+  if (tool === "wait") return "Hourglass";
   if (tool === "ask") return "HelpCircle";
   if (tool === "mcp") return "Plug";
   if (tool === "task") return "Bot";
@@ -106,9 +111,29 @@ function foldedSummary(data: ToolCalloutData): string | undefined {
     const count = SILENT_RESULT.test(output?.trim() ?? "") ? 0 : countLines(output);
     return count > 0 ? plural(count, "line") : "no output";
   }
+  if (data.tool === "wait" && data.wait) {
+    if (data.wait.outcome === "still_running") {
+      return data.wait.jobs.length > 0 ? `${data.wait.jobs.length} running` : "still running";
+    }
+    if (data.wait.outcome === "interrupted") return "interrupted";
+    if (data.wait.outcome === "idle") return "idle";
+    const lines = countLines(data.wait.output);
+    return lines > 0 ? plural(lines, "line") : undefined;
+  }
+  if (data.tool === "eval") {
+    const steps = data.evalData?.steps ?? [];
+    const outLines = steps.reduce((sum, step) => sum + countLines(step.output), 0);
+    if (steps.length > 1) {
+      return outLines > 0
+        ? `${plural(steps.length, "step")} · ${plural(outLines, "line")}`
+        : plural(steps.length, "step");
+    }
+    if (outLines > 0) return plural(outLines, "line");
+    const codeLines = steps.reduce((sum, step) => sum + countLines(step.code), 0);
+    return codeLines > 0 ? plural(codeLines, "line") : undefined;
+  }
   return undefined;
 }
-
 interface ToolCalloutProps {
   data: ToolCalloutData;
   tokens: ExtendedThemeTokens;
@@ -121,6 +146,8 @@ interface ToolCalloutProps {
    * the read is in flight.
    */
   imageFile?: ImageFile | null;
+  /** Epoch-ms timestamp when the call started, used for live elapsed timers. */
+  startedAt?: number;
 }
 
 export function ToolCallout({
@@ -129,6 +156,7 @@ export function ToolCallout({
   defaultExpanded = true,
   onRevealPath,
   imageFile,
+  startedAt,
 }: ToolCalloutProps) {
   // The default is read on every render, so a card that opened only because
   // it was running folds once the call finishes. A press by the reader wins
@@ -149,6 +177,7 @@ export function ToolCallout({
     data.tool === "write" ||
     data.tool === "edit" ||
     data.tool === "eval" ||
+    (data.tool === "wait" && Boolean(data.wait)) ||
     data.tool === "generic" ||
     (data.tool === "mcp" && Boolean(data.mcp)) ||
     (data.tool === "ask" && Boolean(data.askOptions)) ||
@@ -157,7 +186,6 @@ export function ToolCallout({
     (data.tool === "paseo" && Boolean(data.paseo)) ||
     (data.tool === "advisor" && Boolean(data.advisor)) ||
     (data.tool === "note" && Boolean(data.text));
-
   const filePath = data.filePath;
   // A tool without a path, or a host that cannot reveal one, leaves the file
   // name as a plain label rather than a link that does nothing.
@@ -182,8 +210,51 @@ export function ToolCallout({
   const statusBg = isSuccess ? tokens.successBg : isRunning ? tokens.accentBg : tokens.dangerBg;
 
   const iconColor =
-    data.tool === "git" ? "#F05032" : data.tool === "github" ? tokens.foreground : tokens.accent;
+    data.tool === "git"
+      ? "#F05032"
+      : data.tool === "github"
+        ? tokens.foreground
+        : data.tool === "wait"
+          ? isRunning
+            ? tokens.accent
+            : data.wait?.outcome === "failed" || isFailed
+              ? tokens.danger
+              : data.wait?.outcome === "still_running" || data.wait?.outcome === "interrupted"
+                ? tokens.warning
+                : data.wait?.outcome === "idle"
+                  ? tokens.foregroundSubtle
+                  : tokens.success
+          : tokens.accent;
 
+  const resolvedEvalData = useMemo((): EvalData | undefined => {
+    if (data.tool !== "eval") return undefined;
+    if (data.evalData) return data.evalData;
+    const fallbackCells =
+      data.cells ??
+      (data.code || data.output
+        ? [{ code: data.code || "", language: data.language || "typescript", output: data.output }]
+        : []);
+    return {
+      kernel: data.language,
+      steps: fallbackCells.map((cell) => ({
+        title: cell.title,
+        status: isRunning ? "running" : isFailed ? "failed" : "completed",
+        code: cell.code || undefined,
+        language: cell.language,
+        output: cell.output,
+        outputFormat: cell.output ? detectEvalOutputFormat(cell.output) : undefined,
+      })),
+      durationMs: data.durationMs,
+      streaming: isRunning || undefined,
+    };
+  }, [data, isRunning, isFailed]);
+
+  const evalKernelBadge =
+    data.tool === "eval" ? kernelBadgeLabel(resolvedEvalData?.kernel) : undefined;
+  const evalHasStreamingOutput =
+    data.tool === "eval" &&
+    isRunning &&
+    Boolean(resolvedEvalData?.steps.some((step) => Boolean(step.output)));
   // A reply that matches no offered label is free text the user typed, so it
   // is labelled as such rather than pretending an option was picked.
   const answered = data.askAnswer ?? [];
@@ -533,6 +604,28 @@ export function ToolCallout({
     [tokens, statusBg, statusColor],
   );
 
+  if (data.tool === "wait" && data.wait && isStandaloneWait(data.wait, isRunning, isFailed)) {
+    return (
+      <WaitStandaloneCard
+        data={data.wait}
+        running={isRunning}
+        tokens={tokens}
+        startedAt={startedAt}
+      />
+    );
+  }
+
+  if (data.tool === "eval" && resolvedEvalData && isStandaloneEval(resolvedEvalData, isRunning)) {
+    return (
+      <EvalStandaloneCard
+        data={resolvedEvalData}
+        running={isRunning}
+        tokens={tokens}
+        startedAt={startedAt}
+      />
+    );
+  }
+
   return (
     <View
       {...surfaceProps(frosted, glowing(tokens.isDark), selectionSurface)}
@@ -540,9 +633,13 @@ export function ToolCallout({
     >
       <Pressable onPress={() => setChosen(!expanded)} style={styles.header}>
         <View style={styles.headerLeft}>
-          <Breathe active={isRunning} depth={1.08} durationMs={1800}>
-            <Glyph name={getToolIconName(data.tool)} size={13} color={iconColor} />
-          </Breathe>
+          {data.tool === "wait" ? (
+            <AnimatedHourglass active={isRunning} size={13} color={iconColor} />
+          ) : (
+            <Breathe active={isRunning} depth={1.08} durationMs={1800}>
+              <Glyph name={getToolIconName(data.tool)} size={13} color={iconColor} />
+            </Breathe>
+          )}
           <Text selectable style={styles.toolPill}>
             {data.tool === "generic" ? "tool" : data.tool}
           </Text>
@@ -574,9 +671,15 @@ export function ToolCallout({
             </Text>
           ) : null}
 
+          {evalKernelBadge && !expanded ? (
+            <Text selectable style={styles.durationBadge}>
+              {evalKernelBadge}
+            </Text>
+          ) : null}
+
           {data.durationMs ? (
             <Text selectable style={styles.durationBadge}>
-              {data.durationMs}ms
+              {formatWaitDuration(data.durationMs)}
             </Text>
           ) : null}
 
@@ -592,6 +695,18 @@ export function ToolCallout({
             </Text>
           )}
 
+          {!isRunning && !isFailed && data.tool === "wait" && data.wait?.outcome === "still_running" && (
+            <Text selectable style={{ fontSize: tokens.fs(11), fontWeight: "500", color: tokens.warning }}>
+              still running
+            </Text>
+          )}
+
+          {!isRunning && !isFailed && data.tool === "wait" && data.wait?.outcome === "interrupted" && (
+            <Text selectable style={{ fontSize: tokens.fs(11), fontWeight: "500", color: tokens.warning }}>
+              interrupted
+            </Text>
+          )}
+
           {isRunning && (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
               <PulseDot color={tokens.accent} size={5} />
@@ -603,11 +718,14 @@ export function ToolCallout({
                   fontWeight: "500",
                 }}
               >
-                running
+                {data.tool === "wait"
+                  ? "waiting"
+                  : evalHasStreamingOutput
+                    ? "streaming"
+                    : "running"}
               </Text>
             </View>
           )}
-
           <Rotate active={expanded}>
             <Breathe active={isRunning} depth={1.08} durationMs={1800}>
               <Glyph name="ChevronDown" size={16} color={tokens.foregroundMuted} />
@@ -827,41 +945,22 @@ export function ToolCallout({
             />
           )}
 
-          {data.tool === "eval" && (
-            <View style={{ gap: 10 }}>
-              {(
-                data.cells ?? [
-                  {
-                    code: data.code || "",
-                    language: data.language || "typescript",
-                    output: data.output,
-                  },
-                ]
-              ).map((cell, idx) => (
-                <View key={idx} style={{ gap: 4 }}>
-                  {cell.code ? (
-                    <SyntaxHighlightBlock
-                      code={cell.code}
-                      language={cell.language}
-                      filename={cell.title || "Persistent Kernel Cell"}
-                      tokens={tokens}
-                      showLineNumbers
-                      compact
-                    />
-                  ) : null}
-                  {cell.output ? (
-                    <View style={styles.evalOutput}>
-                      <Text selectable style={styles.evalOutputLabel}>
-                        stdout
-                      </Text>
-                      <Text selectable {...selectionCodeText} style={styles.evalOutputText}>
-                        {renderTerminalOutput(cell.output, tokens)}
-                      </Text>
-                    </View>
-                  ) : null}
-                </View>
-              ))}
-            </View>
+          {data.tool === "eval" && resolvedEvalData && (
+            <EvalCallout
+              data={resolvedEvalData}
+              running={isRunning}
+              tokens={tokens}
+              startedAt={startedAt}
+            />
+          )}
+
+          {data.tool === "wait" && data.wait && (
+            <WaitCallout
+              data={data.wait}
+              running={isRunning}
+              tokens={tokens}
+              startedAt={startedAt}
+            />
           )}
 
           {data.tool === "ask" && data.askOptions && (

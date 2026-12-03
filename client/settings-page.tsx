@@ -32,6 +32,7 @@ import {
   type LineSpacingPreference,
   type MarkdownVariantPreference,
   type PromptFoldLimit,
+  type UserBubbleVariantPreference,
   type UiFontPreference,
 } from "./preferences";
 
@@ -764,6 +765,61 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
               onChange={(enhancedUserBubble) => updateEnhancerPreferences({ enhancedUserBubble })}
               tokens={tokens}
             />
+            <ChoiceRow<UserBubbleVariantPreference>
+              title="Prompt bubble style"
+              description="Match prompts to the panel chrome, tint them with the accent, keep them minimal glass, or span the thread with a left rail."
+              value={preferences.userBubbleVariant}
+              disabled={!preferences.enhancedUserBubble}
+              hint={!preferences.enhancedUserBubble ? "Enable Enhanced prompt bubble to change the style." : undefined}
+              options={[
+                { value: "glass", label: "Glass" },
+                { value: "panel", label: "Panel" },
+                { value: "accent", label: "Accent" },
+                { value: "rail", label: "Prompt rail" },
+              ]}
+              renderPreview={(value) => (
+                <View style={styles.bubbleSampleWrap}>
+                  <View
+                    style={[
+                      styles.bubbleSampleCard,
+                      {
+                        alignSelf: value === "rail" ? "stretch" : "flex-end",
+                        width: value === "rail" ? "100%" : "82%",
+                        borderColor:
+                          value === "accent"
+                            ? tokens.accent
+                            : value === "glass"
+                              ? tokens.border
+                              : tokens.borderSubtle,
+                        backgroundColor:
+                          value === "accent"
+                            ? tokens.accentBg
+                            : value === "glass"
+                              ? tokens.surface2
+                              : tokens.surface1,
+                        borderLeftWidth: value === "rail" ? 3 : 1,
+                        borderLeftColor: value === "rail" ? tokens.accent : undefined,
+                      },
+                    ]}
+                  >
+                    {value === "panel" ? (
+                      <View
+                        style={[
+                          styles.bubbleSampleHeader,
+                          { borderBottomColor: tokens.borderSubtle, backgroundColor: tokens.surface2 },
+                        ]}
+                      />
+                    ) : null}
+                    <View style={styles.bubbleSampleBody}>
+                      <View style={[styles.sampleLine, { backgroundColor: tokens.foregroundMuted }]} />
+                      <View style={[styles.sampleLine, styles.shortLine, { backgroundColor: tokens.foregroundSubtle }]} />
+                    </View>
+                  </View>
+                </View>
+              )}
+              onChange={(userBubbleVariant) => updateEnhancerPreferences({ userBubbleVariant })}
+              tokens={tokens}
+            />
             <ChoiceRow<`${PromptFoldLimit}`>
               title="Long prompts"
               description="Fold long prompts to their first eight lines and keep the whole text for Copy. Paseo's own bubble does not fold."
@@ -911,6 +967,10 @@ const styles = StyleSheet.create({
   spacingSample: { width: "100%", maxWidth: 72 },
   sampleLine: { width: "100%", height: 4, borderRadius: radius.chip },
   shortLine: { width: "64%" },
+  bubbleSampleWrap: { alignSelf: "stretch", justifyContent: "center" },
+  bubbleSampleCard: { borderWidth: 1, borderRadius: radius.chip, overflow: "hidden" },
+  bubbleSampleHeader: { height: 10, borderBottomWidth: 1 },
+  bubbleSampleBody: { padding: 6, gap: 4 },
   markdownSample: { alignSelf: "stretch" },
   sampleHeading: { fontWeight: "700" },
   sampleBody: { fontSize: 10 },
