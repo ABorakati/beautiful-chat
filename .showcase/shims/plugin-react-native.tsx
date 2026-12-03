@@ -6,6 +6,7 @@
 import React from "react";
 import {
   FlatList as RnFlatList,
+  Image,
   ScrollView as RnScrollView,
   Text,
   TextInput as RnTextInput,
@@ -42,3 +43,21 @@ export const FlatList = RnFlatList;
 export const TextInput = RnTextInput;
 
 export async function copyText(): Promise<void> {}
+
+/**
+ * The host's markdown renderer draws an image 320 high, fitted, and opens its
+ * viewer on press. The plugin only ever hands it one `![alt](<uri>)`, so the
+ * harness parses that and draws the image.
+ */
+export function Markdown({ children }: { children: string }) {
+  const match = /^!\[((?:\\.|[^\]\\])*)\]\(<([^>]*)>\)$/.exec(children);
+  if (!match) return <Text>{children}</Text>;
+  return (
+    <Image
+      source={{ uri: match[2] }}
+      style={{ width: "100%", height: 320, borderRadius: 8 }}
+      resizeMode="contain"
+      accessibilityLabel={match[1].replace(/\\(.)/g, "$1")}
+    />
+  );
+}

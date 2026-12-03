@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
-import { View, Text, Pressable, StyleSheet, Image } from "react-native";
-import type { ImageStyle, TextStyle, ViewStyle } from "react-native";
+import { View, Text, Pressable, StyleSheet } from "react-native";
+import type { TextStyle, ViewStyle } from "react-native";
+import { Markdown } from "@getpaseo/plugin/client/ui";
 import { CopyFallbackDialog, copyTouchTarget, useCopyText } from "./copy-feedback";
 import { frosted } from "./frosted";
 import { glowing } from "./glow";
@@ -11,6 +12,7 @@ import type { ExtendedThemeTokens } from "./theme-tokens";
 import { selectableSurface, unselectable } from "./selection";
 import { selectionSurface } from "./selection-actions";
 import { surfaceProps } from "./view-props";
+import { markdownImage } from "../markdown-image-source";
 
 export type UserBubbleVariant = "panel" | "accent" | "glass" | "rail";
 
@@ -32,7 +34,7 @@ export interface TurnUsage {
 interface UserMessageProps {
   text: string;
   timestamp?: Date;
-  /** Pasted or attached images, as anything `<Image>` accepts. */
+  /** Pasted or attached images, as `data:`, `blob:`, `file:` or `http(s)` URIs. */
   images?: string[];
   tokens: ExtendedThemeTokens;
   /** Absent until the turn reports usage, and absent entirely for turns this
@@ -183,13 +185,7 @@ export function UserMessage({
       {images?.length ? (
         <View style={styles.imageRow}>
           {images.map((uri) => (
-            <Image
-              key={uri}
-              source={{ uri }}
-              style={styles.image}
-              resizeMode="contain"
-              accessibilityLabel="Attached image"
-            />
+            <Markdown key={uri}>{markdownImage(uri, "Attached image")}</Markdown>
           ))}
         </View>
       ) : null}
@@ -385,7 +381,6 @@ interface UserMessageStyles {
   foldButton: ViewStyle;
   foldText: TextStyle;
   imageRow: ViewStyle;
-  image: ImageStyle;
   usageGroup: ViewStyle;
   usageChip: ViewStyle;
   usagePair: ViewStyle;
@@ -563,14 +558,6 @@ function useUserMessageStyles(
       imageRow: {
         marginTop: 6,
         gap: 6,
-      },
-      image: {
-        width: "100%",
-        // Tall enough to read, bounded so a screenshot cannot take over
-        // the thread.
-        height: 200,
-        borderRadius: radius.block,
-        backgroundColor: tokens.surface2,
       },
       usageGroup: {
         flexDirection: "row",
