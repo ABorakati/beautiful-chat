@@ -110,3 +110,45 @@ export async function probeFonts(): Promise<string> {
 
   return `Fonts: ${parts.join(" · ")}`;
 }
+
+const CUSTOM_STYLESHEET_ID = "beautiful-chat-custom-fonts";
+
+/** The URL as a loadable https stylesheet, or null when it is not one. */
+export function customFontStylesheetUrl(value: string): string | null {
+  const trimmed = value.trim();
+  if (!/^https:\/\/[^\s"'<>()]+$/i.test(trimmed)) return null;
+  try {
+    const url = new URL(trimmed);
+    return url.protocol === "https:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Loads, swaps or removes the reader's web font stylesheet. The families it
+ * declares become available to the custom interface and code fonts. A no-op
+ * on iOS and Android, which have no document to link a stylesheet into.
+ */
+export function applyCustomFontStylesheet(value: string): void {
+  if (typeof document === "undefined") return;
+  const href = customFontStylesheetUrl(value);
+  const existing = document.getElementById(CUSTOM_STYLESHEET_ID) as HTMLLinkElement | null;
+  if (!href) {
+    existing?.remove();
+    return;
+  }
+  if (existing?.href === href) return;
+  const link = existing ?? document.createElement("link");
+  link.id = CUSTOM_STYLESHEET_ID;
+  link.rel = "stylesheet";
+  link.crossOrigin = "anonymous";
+  link.referrerPolicy = "no-referrer";
+  link.href = href;
+  if (!existing) document.head.appendChild(link);
+}
+
+export function removeCustomFontStylesheet(): void {
+  if (typeof document === "undefined") return;
+  document.getElementById(CUSTOM_STYLESHEET_ID)?.remove();
+}

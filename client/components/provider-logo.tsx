@@ -1,6 +1,6 @@
 import React, { useMemo } from "react";
 import { View, Text, StyleSheet, Image } from "react-native";
-import { fontUi, radius } from "./theme-tokens";
+import { fontUiStack, radius } from "./theme-tokens";
 import { MARK_BITMAPS, MONO_MARKS } from "./mark-bitmaps";
 import { unselectable } from "./selection";
 
@@ -142,6 +142,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: radius.chip,
   },
-  fallbackLabel: { fontFamily: fontUi, fontWeight: "700" },
-  label: { fontFamily: fontUi, fontSize: 11, fontWeight: "600" },
+  fallbackLabel: { fontFamily: fontUiStack, fontWeight: "700" },
+  label: { fontFamily: fontUiStack, fontSize: 11, fontWeight: "600" },
 });
