@@ -25,7 +25,7 @@ import { useEnhancerPreferences } from "./preferences";
 import { publishHubSnapshot } from "./hub-activity";
 import { MarkdownView } from "./components/markdown/markdown-view";
 import { TimelineTailHub } from "./components/hub-live";
-import { ChecklistFeed, toTaskListData, useChecklistRowVisible } from "./components/checklist-live";
+import { ChecklistFeed, toTaskListData, useChecklistRowMarker, useChecklistRowVisible } from "./components/checklist-live";
 import {
   ReasoningFeed,
   reasoningKey,
@@ -272,10 +272,11 @@ export function LiveTodoRenderer({
     item.data.key,
     preferences.liveChecklist,
   );
+  const checklistMarker = useChecklistRowMarker(item.data.key, visible && preferences.liveChecklist);
   if (!visible) return null;
 
   return (
-    <View {...hostFontEscape}>
+    <View {...surfaceProps(hostFontEscape, checklistMarker)}>
       <TaskList data={taskListData} tokens={tokens} />
     </View>
   );
