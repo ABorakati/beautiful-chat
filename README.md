@@ -175,7 +175,7 @@ The transformer removes older content when no observed agent needs it as its new
 This removes the empty host wrapper for those older updates. Refreshes occur at most once per frame (16 ms).
 If another agent still needs the same content, the renderer hides only its agent's older card. A host wrapper can remain.
 An unanswered feed prevents transformer suppression. A complete empty history does not block other agents.
-Identical updates of the newest list stay visible because the SDK cannot distinguish them.
+In web chats, Live checklist shows the last row for each identical checklist snapshot within the same chat.
 The plugin removes cached feed data after the last row for that agent unmounts.
 Turn the setting off to show each update.
 
@@ -267,6 +267,8 @@ which has no `localStorage`.
 **Let Paseo fold tool calls** is off by default, so plugin tool cards stay unchanged.
 On web and desktop, enable it with Paseo's **Collapse tool calls** or **Collapse turns** display setting.
 Paseo then folds and draws tool calls instead of plugin cards.
+With **Collapse turns**, Paseo also draws the prompt so it can anchor the turn summary.
+Beautiful Chat still renders the reply.
 A Paseo setting change reaches existing rows within about 2 seconds on an active client.
 The plugin checks host settings only while **Let Paseo fold tool calls** is on.
 

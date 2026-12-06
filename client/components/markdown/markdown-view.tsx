@@ -522,12 +522,13 @@ function MarkdownTable({
 
   // Keep a single ScrollView so toggling scroll never remounts TableGrid (which
   // would clear active text selection) and frame-1 natural widths stay contained
-  // until onLayout reports the card width.
+  // until onLayout reports the card width. On web, disabling the ScrollView
+  // also disables touch panning, including vertical swipes on the chat.
   return (
     <View style={styles.tableScroll} onLayout={handleLayout}>
       <ScrollView
         horizontal
-        scrollEnabled={layout.scroll}
+        scrollEnabled={Platform.OS === "web" || layout.scroll}
         showsHorizontalScrollIndicator={layout.scroll}
         style={styles.tableScroll}
         contentContainerStyle={styles.tableContent}

@@ -10,11 +10,13 @@ const STORAGE_KEY = "paseo/beautiful-chat/preferences/v1";
 
 // Compile with the existing TypeScript dependency; only host UI/runtime modules
 // are stubbed. Preferences, settings contracts and transformers run unchanged.
-function harness(platform = "ios", legacy) {
+function harness(platform = "ios", legacy, appSettings) {
   const cache = new Map();
   const transformers = new Map();
-  const storage = legacy === undefined ? undefined : {
+  const storage = legacy === undefined && !appSettings ? undefined : {
     getItem(key) {
+      if (key === "@paseo:app-settings") return appSettings ? JSON.stringify(appSettings) : null;
+      if (legacy === undefined) return null;
       assert.equal(key, STORAGE_KEY);
       if (legacy instanceof Error) throw legacy;
       return legacy;
@@ -254,6 +256,39 @@ test("contribution loads preferences and iOS transformers honor explicit opt-out
   assert.equal(assistant.transform(reply), undefined);
   assert.equal(user.transform(prompt), undefined);
   cleanup();
+});
+
+test("Paseo receives the original prompt only while it folds turns", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const appSettings = { chatDisplay: "full" };
+  const server = host({ preferences: { paseoToolFolding: true } });
+  const h = harness("web", undefined, appSettings);
+  const cleanup = h.contribute(server.rpc);
+  try {
+    await new Promise(setImmediate);
+    const render = (id, item) => h.transformers.get(id).transform({ item, phase: "complete" });
+    const prompt = () => render("omp-enhanced-user-message", { type: "user_message", text: "Hi" });
+    const reply = () => render("omp-enhanced-assistant", { type: "assistant_message", text: "Hello" });
+    const promptTransformer = () => h.transformers.get("omp-enhanced-user-message");
+
+    assert.equal(prompt().items[0].kind, "omp-user-message");
+    appSettings.chatDisplay = "collapseToolCalls";
+    t.mock.timers.tick(2_000);
+    assert.equal(prompt().items[0].kind, "omp-user-message");
+    const groupedPromptTransformer = promptTransformer();
+
+    appSettings.chatDisplay = "collapseTurns";
+    t.mock.timers.tick(2_000);
+    assert.notEqual(promptTransformer(), groupedPromptTransformer, "invalidate cached prompt rows");
+    assert.equal(prompt(), undefined);
+    assert.equal(reply().items[0].kind, "omp-assistant");
+
+    appSettings.chatDisplay = "full";
+    t.mock.timers.tick(2_000);
+    assert.equal(prompt().items[0].kind, "omp-user-message");
+  } finally {
+    cleanup();
+  }
 });
 
 test("text transformers defer to the host while saved preferences are unavailable", async () => {

@@ -21,14 +21,16 @@ export function readHostAppSettings(): HostAppSettings {
   }
 }
 
-export function hostFoldsToolCalls(): boolean {
-  const settings = readHostAppSettings();
-  if (settings.chatDisplay !== undefined) {
-    return settings.chatDisplay === "collapseToolCalls" || settings.chatDisplay === "collapseTurns";
-  }
-  const level = settings.toolCallDetailLevel;
-  if (level === "overview" || level === "concise") return true;
-  return level === undefined && settings.compactToolCalls === true;
+export function hostChatDisplay(): "full" | "collapseToolCalls" | "collapseTurns" {
+  const { chatDisplay, toolCallDetailLevel, compactToolCalls } = readHostAppSettings();
+  if (chatDisplay === "collapseToolCalls" || chatDisplay === "collapseTurns") return chatDisplay;
+  if (chatDisplay !== undefined) return "full";
+  if (
+    toolCallDetailLevel === "overview" ||
+    toolCallDetailLevel === "concise" ||
+    (toolCallDetailLevel === undefined && compactToolCalls === true)
+  ) return "collapseToolCalls";
+  return "full";
 }
 
 /**

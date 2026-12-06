@@ -16,7 +16,7 @@ import {
   initializeEnhancerPreferences,
   subscribeEnhancerPreferences,
 } from "./client/preferences";
-import { hostFoldsToolCalls, observeHostToolFolding } from "./client/host-settings";
+import { hostChatDisplay, observeHostToolFolding } from "./client/host-settings";
 import {
   checklistKey,
   isSupersededChecklist,
@@ -72,7 +72,8 @@ export default function contribute(client: PluginClientContext) {
     Component: BeautifulChatSettingsPage,
   });
 
-  let foldsToolCalls = getEnhancerPreferences().paseoToolFolding && hostFoldsToolCalls();
+  let chatDisplay = getEnhancerPreferences().paseoToolFolding ? hostChatDisplay() : "full";
+  let foldsToolCalls = chatDisplay !== "full";
   let hidesReasoning = foldsToolCalls && !getEnhancerPreferences().overviewReasoning;
 
   // Live chat timeline interception: render real tool calls, reasoning, and todos with enhanced UI.
@@ -177,19 +178,20 @@ export default function contribute(client: PluginClientContext) {
       stopObservingHost?.();
       stopObservingHost = undefined;
     }
-    const nextFoldsToolCalls = preferences.paseoToolFolding && hostFoldsToolCalls();
+    chatDisplay = preferences.paseoToolFolding ? hostChatDisplay() : "full";
+    const nextFoldsToolCalls = chatDisplay !== "full";
     const nextHidesReasoning = nextFoldsToolCalls && !preferences.overviewReasoning;
-    if (nextFoldsToolCalls === foldsToolCalls && nextHidesReasoning === hidesReasoning) return;
-    foldsToolCalls = nextFoldsToolCalls;
-    hidesReasoning = nextHidesReasoning;
-    // A new transformer identity invalidates Paseo's cached rows.
-    removeToolTransformer();
-    removeReasoningTransformer();
-    removeToolTransformer = registerToolTransformer();
-    removeReasoningTransformer = registerReasoningTransformer();
+    if (nextFoldsToolCalls !== foldsToolCalls || nextHidesReasoning !== hidesReasoning) {
+      foldsToolCalls = nextFoldsToolCalls;
+      hidesReasoning = nextHidesReasoning;
+      // A new transformer identity invalidates Paseo's cached rows.
+      removeToolTransformer();
+      removeReasoningTransformer();
+      removeToolTransformer = registerToolTransformer();
+      removeReasoningTransformer = registerReasoningTransformer();
+    }
+    refreshMessageOwnership();
   };
-  const unsubscribePreferences = subscribeEnhancerPreferences(refreshToolFolding);
-  refreshToolFolding();
 
   const removeReasoningRenderer = client.addTimelineRenderer({
     kind: "omp-reasoning",
@@ -261,6 +263,8 @@ export default function contribute(client: PluginClientContext) {
     query: { itemType: "user_message" },
     transform({ item }) {
       if (item.type !== "user_message") return undefined;
+      // Paseo only anchors a collapsed turn to an original user or tool row.
+      if (chatDisplay === "collapseTurns") return undefined;
       // The host strips images while mapping the stream item, so an enhanced
       // bubble would silently swallow a pasted screenshot. The preference lets
       // the reader trade the bubble for the host's image previews.
@@ -349,10 +353,11 @@ export default function contribute(client: PluginClientContext) {
   const messageOwnership = () => {
     const preferences = getEnhancerPreferences();
     const ready = areEnhancerPreferencesReady();
-    return `${ready}:${ready && preferences.enhancedUserBubble}:${ready && preferences.assistantMarkdown}`;
+    const pluginOwnsPrompt = ready && preferences.enhancedUserBubble && chatDisplay !== "collapseTurns";
+    return `${ready}:${pluginOwnsPrompt}:${ready && preferences.assistantMarkdown}`;
   };
   let ownership = messageOwnership();
-  const stopOwnershipWatch = subscribeEnhancerPreferences(() => {
+  const refreshMessageOwnership = () => {
     const next = messageOwnership();
     if (next === ownership) return;
     ownership = next;
@@ -360,7 +365,9 @@ export default function contribute(client: PluginClientContext) {
     removeAssistantTransformer();
     removeUserTransformer = registerUserTransformer();
     removeAssistantTransformer = registerAssistantTransformer();
-  });
+  };
+  const unsubscribePreferences = subscribeEnhancerPreferences(refreshToolFolding);
+  refreshToolFolding();
 
   const removeAssistantRenderer = client.addTimelineRenderer({
     kind: "omp-assistant",
@@ -428,7 +435,6 @@ export default function contribute(client: PluginClientContext) {
     clearTimeout(todoRefresh);
     removeTodoTransformer();
     removeTodoRenderer();
-    stopOwnershipWatch();
     removeUserTransformer();
     removeUserRenderer();
     removeAssistantTransformer();
