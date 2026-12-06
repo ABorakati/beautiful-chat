@@ -10,12 +10,14 @@ const STORAGE_KEY = "paseo/beautiful-chat/preferences/v1";
 
 // Compile with the existing TypeScript dependency; only host UI/runtime modules
 // are stubbed. Preferences, settings contracts and transformers run unchanged.
-function harness(platform = "ios", legacy) {
+function harness(platform = "ios", legacy, hostSettings = {}) {
   const cache = new Map();
   const transformers = new Map();
-  const storage = legacy === undefined ? undefined : {
+  const storage = legacy === undefined && Object.keys(hostSettings).length === 0 ? undefined : {
     getItem(key) {
+      if (key === "@paseo:app-settings") return JSON.stringify(hostSettings);
       assert.equal(key, STORAGE_KEY);
+      if (legacy === undefined) return null;
       if (legacy instanceof Error) throw legacy;
       return legacy;
     },
@@ -65,6 +67,45 @@ function harness(platform = "ios", legacy) {
     },
   };
 }
+
+test("folding capable hosts keep native tool grouping while rendering styled tool and prompt cards", async () => {
+  const h = harness("web", undefined, { chatDisplay: "collapseTurns" });
+  const server = host({ preferences: { paseoToolFolding: true, enhancedUserBubble: true } });
+  await h.contribute(server.rpc);
+  await new Promise((resolve) => setImmediate(resolve));
+  const transformTool = h.transformers.get("omp-enhanced-tool-call").transform;
+  assert.equal(transformTool({ item: { type: "tool_call", name: "read", status: "completed" }, phase: "complete" }), undefined);
+  const tool = transformTool({
+    item: { type: "tool_call", name: "read", status: "completed" }, phase: "complete", supportsSourceFolding: true,
+  });
+  const prompt = h.transformers.get("omp-enhanced-user-message").transform({
+    item: { type: "user_message", text: "Inspect this" }, supportsSourceFolding: true,
+  });
+  assert.equal(tool.items[0].kind, "omp-tool-call");
+  assert.equal(tool.preserveSourceForFolding, true);
+  assert.equal(prompt.items[0].kind, "omp-user-message");
+  assert.equal(prompt.preserveSourceForFolding, true);
+  const legacyPrompt = h.transformers.get("omp-enhanced-user-message").transform({ item: { type: "user_message", text: "Inspect this" } });
+  assert.equal(legacyPrompt.preserveSourceForFolding, undefined);
+  await h.preferences.updateEnhancerPreferences({ paseoToolFolding: false });
+});
+
+test("changing the folding preference refreshes cached tool and prompt rows even in Full display", async () => {
+  const h = harness("web", undefined, { chatDisplay: "full" });
+  const server = host({ preferences: { paseoToolFolding: false, enhancedUserBubble: true } });
+  await h.contribute(server.rpc);
+  await new Promise((resolve) => setImmediate(resolve));
+  const oldTool = h.transformers.get("omp-enhanced-tool-call");
+  const oldPrompt = h.transformers.get("omp-enhanced-user-message");
+  await h.preferences.updateEnhancerPreferences({ paseoToolFolding: true });
+  const tool = h.transformers.get("omp-enhanced-tool-call");
+  const prompt = h.transformers.get("omp-enhanced-user-message");
+  assert.notEqual(tool, oldTool);
+  assert.notEqual(prompt, oldPrompt);
+  assert.equal(tool.transform({ item: { type: "tool_call", name: "read", status: "completed" }, phase: "complete", supportsSourceFolding: true }).preserveSourceForFolding, true);
+  assert.equal(prompt.transform({ item: { type: "user_message", text: "Inspect this" }, supportsSourceFolding: true }).preserveSourceForFolding, true);
+  await h.preferences.updateEnhancerPreferences({ paseoToolFolding: false });
+});
 
 function host(initial = {}) {
   let values = { preferences: {}, legacyMigrated: false, ...initial };

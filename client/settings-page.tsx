@@ -856,8 +856,7 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
             />
             <ToggleRow
               title="Let Paseo fold tool calls"
-              description="Paseo draws tool calls when its Chat display folds them."
-              chip="Desktop & web"
+              description="Use Paseo's call groups and turn summaries. Compatible clients show Beautiful Chat cards when expanded."
               value={preferences.paseoToolFolding}
               onChange={(paseoToolFolding) => updateEnhancerPreferences({ paseoToolFolding })}
               tokens={tokens}

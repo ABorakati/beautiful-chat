@@ -74,15 +74,22 @@ export default function contribute(client: PluginClientContext) {
 
   let foldsToolCalls = getEnhancerPreferences().paseoToolFolding && hostFoldsToolCalls();
   let hidesReasoning = foldsToolCalls && !getEnhancerPreferences().overviewReasoning;
+  let toolFoldingEnabled = getEnhancerPreferences().paseoToolFolding;
 
   // Live chat timeline interception: render real tool calls, reasoning, and todos with enhanced UI.
   const registerToolTransformer = () => client.addTimelineTransformer({
     id: "omp-enhanced-tool-call",
     query: { itemType: "tool_call" },
-    transform({ item, phase }) {
+    transform(input) {
+      const { item, phase } = input;
       if (item.type !== "tool_call") return undefined;
-      // Paseo can fold only its own tool rows. A plugin row breaks the run.
-      if (foldsToolCalls) return undefined;
+      // Preserve the host source row so Paseo can retain native group summaries
+      // and turn anchors while the plugin renderer supplies the expanded card.
+      const preserveSourceForFolding = toolFoldingEnabled &&
+        "supportsSourceFolding" in input && input.supportsSourceFolding === true;
+      // Older SDK clients cannot retain source rows; leave their native folded
+      // rendering untouched as before.
+      if (foldsToolCalls && !preserveSourceForFolding) return undefined;
       return {
         items: [
           {
@@ -95,6 +102,7 @@ export default function contribute(client: PluginClientContext) {
             data: buildToolCallPayload(item, phase) as unknown as JsonValue,
           },
         ],
+        ...(preserveSourceForFolding ? { preserveSourceForFolding: true } : {}),
       };
     },
   });
@@ -177,11 +185,17 @@ export default function contribute(client: PluginClientContext) {
       stopObservingHost?.();
       stopObservingHost = undefined;
     }
-    const nextFoldsToolCalls = preferences.paseoToolFolding && hostFoldsToolCalls();
+    const nextToolFoldingEnabled = preferences.paseoToolFolding;
+    const nextFoldsToolCalls = nextToolFoldingEnabled && hostFoldsToolCalls();
     const nextHidesReasoning = nextFoldsToolCalls && !preferences.overviewReasoning;
-    if (nextFoldsToolCalls === foldsToolCalls && nextHidesReasoning === hidesReasoning) return;
+    if (
+      nextFoldsToolCalls === foldsToolCalls &&
+      nextHidesReasoning === hidesReasoning &&
+      nextToolFoldingEnabled === toolFoldingEnabled
+    ) return;
     foldsToolCalls = nextFoldsToolCalls;
     hidesReasoning = nextHidesReasoning;
+    toolFoldingEnabled = nextToolFoldingEnabled;
     // A new transformer identity invalidates Paseo's cached rows.
     removeToolTransformer();
     removeReasoningTransformer();
@@ -259,7 +273,8 @@ export default function contribute(client: PluginClientContext) {
   const registerUserTransformer = () => client.addTimelineTransformer({
     id: "omp-enhanced-user-message",
     query: { itemType: "user_message" },
-    transform({ item }) {
+    transform(input) {
+      const { item } = input;
       if (item.type !== "user_message") return undefined;
       // The host strips images while mapping the stream item, so an enhanced
       // bubble would silently swallow a pasted screenshot. The preference lets
@@ -276,6 +291,8 @@ export default function contribute(client: PluginClientContext) {
       // `messageId` rides along so the renderer can carry the host's own
       // `data-history-row-id`, which is the id the chat outline scrolls to.
       // Replacing the item leaves the outline nothing to find otherwise.
+      const preserveSourceForFolding = toolFoldingEnabled &&
+        "supportsSourceFolding" in input && input.supportsSourceFolding === true;
       return {
         items: [
           {
@@ -289,6 +306,7 @@ export default function contribute(client: PluginClientContext) {
             }),
           },
         ],
+        ...(preserveSourceForFolding ? { preserveSourceForFolding: true } : {}),
       };
     },
   });
@@ -349,7 +367,7 @@ export default function contribute(client: PluginClientContext) {
   const messageOwnership = () => {
     const preferences = getEnhancerPreferences();
     const ready = areEnhancerPreferencesReady();
-    return `${ready}:${ready && preferences.enhancedUserBubble}:${ready && preferences.assistantMarkdown}`;
+    return `${ready}:${ready && preferences.enhancedUserBubble}:${ready && preferences.assistantMarkdown}:${preferences.paseoToolFolding}`;
   };
   let ownership = messageOwnership();
   const stopOwnershipWatch = subscribeEnhancerPreferences(() => {
