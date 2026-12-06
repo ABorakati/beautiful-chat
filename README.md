@@ -265,8 +265,9 @@ which has no `localStorage`.
 ## Paseo tool-folding handoff
 
 **Let Paseo fold tool calls** is off by default, so plugin tool cards stay unchanged.
-On web and desktop, enable it with Paseo's **Collapse tool calls** or **Collapse turns** display setting.
-Paseo then folds and draws tool calls instead of plugin cards.
+Enable it with Paseo's **Collapse tool calls** or **Collapse turns** display setting.
+On compatible clients, Paseo keeps its groups and summaries and shows Beautiful Chat cards
+when expanded. Older clients keep their previous folded rendering.
 A Paseo setting change reaches existing rows within about 2 seconds on an active client.
 The plugin checks host settings only while **Let Paseo fold tool calls** is on.
 
