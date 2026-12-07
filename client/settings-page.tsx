@@ -109,9 +109,6 @@ const PROMPT_FOLD_OPTIONS: ReadonlyArray<{ value: `${PromptFoldLimit}`; label: s
 const LINE_SPACING = { compact: 1, balanced: 1.15, spacious: 1.3 } as const;
 const TWO_COLUMN_WIDTH = 860;
 const PREVIEW_WIDTH = 380;
-const MAX_PAGE_WIDTH = 1200;
-/** The host's page padding on both sides. */
-const PANE_MARGIN = 32;
 const TRACK_WIDTH = 40;
 const TRACK_HEIGHT = 24;
 const KNOB = 16;
@@ -507,19 +504,6 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
   const storageError = useEnhancerPreferencesError();
   const tokens = useThemeTokens(theme.colors, preferences);
   const [wide, setWide] = useState(false);
-  const rootRef = useRef<View>(null);
-  const [paneWidth, setPaneWidth] = useState<number | null>(null);
-  // Paseo caps settings pages at 720 px. Use the scroll pane width on web for two columns.
-  useEffect(() => {
-    if (Platform.OS !== "web" || typeof ResizeObserver === "undefined") return;
-    let pane = (rootRef.current as unknown as HTMLElement | null)?.parentElement ?? null;
-    while (pane && !/auto|scroll/.test(getComputedStyle(pane).overflowY)) pane = pane.parentElement;
-    if (!pane) return;
-    const observed = pane;
-    const observer = new ResizeObserver(() => setPaneWidth(observed.clientWidth));
-    observer.observe(observed);
-    return () => observer.disconnect();
-  }, []);
   const preview = (
     <View style={wide ? styles.previewColumn : styles.stackedPreview}>
       <SettingsPreview preferences={preferences} tokens={tokens} />
@@ -529,13 +513,8 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
   return (
     <View
       {...hostFontEscape}
-      ref={rootRef}
       onLayout={(event) => setWide(event.nativeEvent.layout.width >= TWO_COLUMN_WIDTH)}
-      style={[
-        styles.container,
-        { backgroundColor: tokens.surface0 },
-        paneWidth ? { width: Math.min(paneWidth - PANE_MARGIN, MAX_PAGE_WIDTH), alignSelf: "center" } : null,
-      ]}
+      style={[styles.container, { backgroundColor: tokens.surface0 }]}
     >
       <View style={styles.intro}>
         <Text accessibilityRole="header" style={[styles.title, { color: tokens.foreground, fontFamily: tokens.fontUi }]}>
