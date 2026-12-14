@@ -239,7 +239,7 @@ Devicon brand marks, and the file-manager link.
 
 The live preview uses the real prompt, reasoning, tool, reply, and checklist components with sample data.
 It appears beside the settings at widths of 860 px or more, and above them on narrower screens.
-On desktop and web, the page uses the scroll pane width, up to 1200 px, with a sticky preview column.
+On desktop and web, the page fills the width Paseo gives it, with a sticky preview column in the two-column layout.
 
 Preferences are saved with the plugin SDK's host settings, so they persist on iOS and Android
 and are shared by every client of the selected host. Only explicit choices are stored; unset
