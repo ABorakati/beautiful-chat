@@ -218,13 +218,13 @@ Devicon brand marks, and the file-manager link.
 | Appearance | Line spacing | Keep the original spacing with Compact. Balanced adds 15% and Spacious adds 30%. |
 | Appearance | Frosted glass | Blur card backgrounds where supported, or use solid surfaces. |
 | Appearance | Pointer glow | Show a light under the pointer on cards on desktop and web. Reduced motion disables this effect. |
-| Replies | Assistant markdown | Style headings, lists, tables, code, and images, including local files through the daemon. Replies with Mermaid diagrams or generative-UI (`ui`/`app`) blocks are handed back to Paseo or their plugin automatically. Disable this setting for Paseo's native file-path links and Fork footer. |
+| Replies | Assistant markdown | Style headings, lists, tables, code, LaTeX math (via Paseo's host renderer), and images, including local files through the daemon. Replies with Mermaid diagrams or generative-UI (`ui`/`app`) blocks are handed back to Paseo or their plugin automatically. Disable this setting for Paseo's native Fork footer. |
 | Replies | Markdown style | Choose Document, Compact, or Terminal. This choice is disabled when Assistant markdown is off. |
 | Replies | Highlight marks | On by default. Show `==text==` in a reply as a marker highlight. Disable this setting to keep the equals signs as typed. |
 | Replies | Mark colour | Choose the highlight wash, or a custom colour. Shown while Highlight marks is on. |
 | Replies | Bold colour | Keep bold text in the surrounding colour, use the accent, or choose a preset or custom colour. |
 | Replies | Long code blocks | Fold reply code blocks over 30 or 60 lines to a 10-line preview. Copy keeps the whole block. |
-| Prompts | Enhanced prompt bubble | Show the plugin's prompt bubble without pasted images or Paseo's inline Rewind menu. Disable this setting for Paseo's native bubble with images and Rewind. |
+| Prompts | Enhanced prompt bubble | Show the plugin's prompt bubble (hydrating pasted screenshots from the daemon timeline on Paseo 0.20+). Replacing the bubble still hides Paseo's inline Rewind menu; disable this setting for Paseo's native bubble with Rewind. |
 | Prompts | Long prompts | Fold prompts over 15 or 30 lines to an 8-line preview. Paseo's own bubble does not fold. |
 | Timeline | Collapse when finished | Choose shell, write, edit, read, and other tool groups independently. Failed calls and agent questions stay open. |
 | Timeline | Collapse length | Fold every selected card, or only cards over 10, 20, or 50 lines. |
@@ -373,12 +373,18 @@ Actual macOS and Linux launchers remain untested.
 Web links with `http`, `https`, or `mailto` use real anchors in replies.
 The host can offer link-address actions. A normal press still uses Paseo's external opener.
 
-Paths a reply mentions in its prose are detected too: an absolute path, a home path, or a relative
-path ending in a file extension draws as a link. Pressing it shows the file in the file manager,
-like a file name on a tool card. On desktop and web, a right click opens the path menu above, whose
-**Open in Default App** asks first under the same rules. A `:55` line selector is accepted and
-stripped when the daemon resolves. Detection is deliberately conservative: half-width and
-full-width punctuation both end a candidate, and a relative token without an extension stays prose.
+Paths a reply mentions in its prose or inline code are detected too: absolute paths, home paths,
+relative POSIX or Windows backslash paths ending in an extension or known extensionless filename
+(`Dockerfile`, `Makefile`, `.gitignore`, etc.), and bare root filenames in inline code (such as
+`` `package.json` ``) draw as links. On Paseo 0.19+, pressing a file path opens it in Paseo's in-app
+file viewer (`paseo/file`) with line-range support (`:10-20`, `#L10-L20`), so remote mobile, web,
+and headless-daemon clients view files locally instead of launching on the daemon machine. On older
+hosts it falls back to revealing the file in the daemon's file manager (failing fast with a toast on
+headless Linux hosts). On desktop and web, right-clicking a path or left-clicking a labeled local
+link opens the path menu (**Open in Paseo**, **Reveal in Explorer**, **Copy Path**, **Open in
+Default App**, **Show in File Manager**). Percent-encoded and angle-bracket Markdown destinations
+with spaces are decoded before resolution. Detection is deliberately conservative: half-width and
+full-width punctuation both end a candidate, and plain prose words stay text.
 
 ## Unmapped output
 
@@ -387,26 +393,23 @@ the call's input and its output as pretty JSON, or as plain text when the value 
 long payloads are cut off at a sensible length. A call that returned nothing says "No output.".
 Only a real shell call says "Command completed without output.". No card renders an empty panel.
 
-The link cannot open Paseo's own file editor: see the first limitation below.
-
 ---
 
 ## Plugin SDK limitations found while building this
 
-First measured against `@getpaseo/plugin` 0.8.0 and the Paseo 0.8.0 desktop build, and rechecked against the 0.15.0 and 0.16.2 types: limitations 1 to 3 still hold (0.15/0.16 add a `navigation` prop to panels and screens, not to timeline renderers, user messages still carry no attachment signal, and replacing prompts/replies still suppresses host Rewind and Fork actions). Each entry names the
-evidence and the workaround this plugin uses.
+First measured against `@getpaseo/plugin` 0.8.0 and rechecked through 0.21.3. Limitations 1 and 2
+now have Paseo 0.19+/0.20+ paths used by `v0.4.0`; replacing prompts and replies still suppresses
+host Rewind and Fork actions. Each entry names the evidence and the workaround this plugin uses.
 
-1. **No file navigation.** Timeline renderer props are exactly `{agentId, theme, host, layout,
-timestamp, item}`, and plugin navigation offers only `openSettings`, `openSurface`,
-   `openWorkspacePanel`, `openAgentPanel`, `openAgent`, and `openWorkspace`. The host's own file tab
-   target (`{kind:"file", path}`, reachable in-app through `?open=file:<path>`) is not exposed, and
-   the `paseo://` scheme only carries agent deep links. Workaround: a daemon-side RPC that reveals
-   the path in the operating system's file manager.
-2. **Transformers see a stripped item.** The app maps its stream item to the plugin item before any
-   transformer runs, and a user message keeps only `text`, `messageId`, and `clientMessageId`. Pasted
-   images never reach plugin code, and the daemon timeline row stores the same item, so a server RPC
-   cannot recover them either. Workaround: the **Enhanced prompt bubble** setting returns prompts to
-   the host.
+1. **File navigation (resolved on Paseo >=0.19).** Paseo 0.16–0.18 exposed no in-app file panel API
+   to timeline renderers, requiring a daemon-side shell reveal fallback. Paseo 0.19+ adds
+   `client.workspaceLayout(workspaceId).open({ panelId: "paseo/file", params: { path, lineStart, lineEnd } })`,
+   which this plugin feature-detects and uses as the primary file-open action.
+2. **Transformers see a stripped `user_message` item (mitigated on Paseo >=0.20).** The app's
+   `sourceTimelineItem()` still strips `images` before calling transformers, but Paseo 0.20+/0.21+
+   persists `images?: UploadedImage[]` on canonical daemon timeline rows. This plugin hydrates those
+   paths via the agent timeline feed and `file.image` RPC; on older hosts, disabling **Enhanced
+   prompt bubble** returns prompts to Paseo.
 3. **Interception is all or nothing.** A transformer replaces the host item completely. There is no
    way to decorate an item or keep host affordances that the plugin does not reimplement. Returning
    `undefined` is the only opt-out.
