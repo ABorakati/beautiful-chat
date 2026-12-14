@@ -1,7 +1,7 @@
 {
   "id": "beautiful-chat",
   "requirements": {
-    "paseo": ">=0.16.0"
+    "paseo": ">=0.18.2"
   },
   "build": [["npm", "ci", "--include=dev"]]
 }

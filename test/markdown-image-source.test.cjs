@@ -18,19 +18,36 @@ function loadTs(relPath) {
 
 const { markdownImage } = loadTs("client/markdown-image-source.ts");
 
-test("a plain data URI keeps its shape", () => {
+
+test("a plain data URI is written bare, with no `<` anywhere", () => {
+  const out = markdownImage("data:image/png;base64,iVBORw0KGgo=", "shot.png");
+  assert.equal(out, "![shot\\.png](data:image/png;base64,iVBORw0KGgo=)");
+  assert.ok(!out.includes("<"));
+});
+
+test("alt punctuation, backslashes and line breaks cannot change the markdown", () => {
   assert.equal(
-    markdownImage("data:image/png;base64,iVBORw0KGgo=", "shot.png"),
-    "![shot.png](<data:image/png;base64,iVBORw0KGgo=>)",
+    markdownImage("x.png", "a`b*c_d~e$f|g&amp;h[i]j\\k\nl\r\nm"),
+    "![a\\`b\\*c\\_d\\~e\\$f\\|g\\&amp\\;h\\[i\\]j\\\\k l m](x.png)",
   );
 });
 
-test("alt brackets, backslashes and line breaks cannot close the label", () => {
-  assert.equal(markdownImage("x.png", "a]b[c\\d\ne\r\nf"), "![a\\]b\\[c\\\\d e f](<x.png>)");
+test("an alt `<` becomes an entity so a plain source leaves no `<` in the output", () => {
+  const out = markdownImage("x.png", "<!--x");
+  assert.equal(out, "![&lt;\\!\\-\\-x](x.png)");
+  assert.ok(!out.includes("<"));
+});
+
+test("a source with a space or parenthesis uses the angle form verbatim", () => {
+  assert.equal(markdownImage("a b.png", "i"), "![i](<a b.png>)");
+  assert.equal(markdownImage("a)c.png", "i"), "![i](<a)c.png>)");
 });
 
 test("a source cannot terminate the destination early", () => {
-  assert.equal(markdownImage("a b)c.png", "i"), "![i](<a b)c.png>)");
   assert.equal(markdownImage("a>b<c\nd.png", "i"), "![i](<a%3Eb%3Cc%0Ad.png>)");
   assert.equal(markdownImage("dir\\", "i"), "![i](<dir%5C>)");
+});
+
+test("an ampersand in the source forces the angle form with `\\&`", () => {
+  assert.equal(markdownImage("a&b.png", "i"), "![i](<a\\&b.png>)");
 });

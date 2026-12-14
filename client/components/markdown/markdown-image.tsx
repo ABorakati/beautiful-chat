@@ -76,16 +76,16 @@ function useRemoteImage(uri: string | null): ImageFile | null {
       return;
     }
     let cancelled = false;
-    setFile({ dataUri: uri, width: null, height: null, bytes: null, error: null });
+    setFile({ uri, width: null, height: null, bytes: null, error: null });
     Image.getSize(
       uri,
       (width, height) => {
-        if (!cancelled) setFile({ dataUri: uri, width, height, bytes: null, error: null });
+        if (!cancelled) setFile({ uri, width, height, bytes: null, error: null });
       },
       (error: unknown) => {
         if (cancelled) return;
         setFile({
-          dataUri: null,
+          uri: null,
           width: null,
           height: null,
           bytes: null,
@@ -125,7 +125,7 @@ export function MarkdownImage({ src, alt, tokens, cwd }: MarkdownImageProps) {
 
   if (source.kind === "none") {
     // Nothing drawable: the alt text is what a reader gets, as in plain markdown.
-    return <ImagePreview path={alt || src} file={{ dataUri: null, width: null, height: null, bytes: null, error: "No image source" }} tokens={tokens} />;
+    return <ImagePreview path={alt || src} file={{ uri: null, width: null, height: null, bytes: null, error: "No image source" }} tokens={tokens} />;
   }
 
   // The daemon names a materialized image by its content hash, which tells a

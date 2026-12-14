@@ -116,7 +116,7 @@ const readImage: ToolCalloutData = {
  * file could not be read, which is the honest offline state.
  */
 const sampleImage = {
-  dataUri: (globalThis as { __bcImageUri?: string }).__bcImageUri ?? null,
+  uri: (globalThis as { __bcImageUri?: string }).__bcImageUri ?? null,
   width: 1175,
   height: 1150,
   bytes: 122632,

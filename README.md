@@ -57,20 +57,22 @@ quotes so Explorer accepts spaces and commas.
 
 A read of a `.png` carries no bytes through the timeline, so the host draws it as an empty code
 block with a language badge. This card draws the file instead: a picture mark, the path as a link,
-the pixel size and file size read from the header, and an eye control that hides the picture. The
-bytes come from the plugin's own daemon-side RPC (`file.image`), which is the only side that can
-reach the file; PNG, JPEG, GIF, WebP, AVIF, BMP, ICO and SVG are recognised, and anything past
-3 MB reports its size rather than inlining a data URI. Pressing the picture opens Paseo's own
-image viewer, with zoom, pan and reset; Escape closes it. The plugin draws the picture through
-Paseo's markdown renderer to get that viewer, so the size and press behaviour are the host's.
+the pixel size and file size read from the header, and an eye control that hides the picture. No
+bytes travel through the plugin's daemon-side RPC (`file.image`): the card reads the header (pixel
+size, file size) through it, and Paseo loads the picture itself from the daemon. PNG, JPEG, GIF,
+WebP, AVIF, BMP, ICO and SVG are recognised, and anything past 3 MB reports its size instead of
+drawing. Pressing the picture opens Paseo's own image viewer, with zoom, pan and reset; Escape
+closes it. The plugin draws the picture through Paseo's markdown renderer to get that viewer, so
+the size and press behaviour are the host's.
 
 ![Image read](docs/images/tool-image.png)
 
 The same card draws a markdown image in a reply. The daemon appends `![Image](file:///...)` after
 any tool that returned a picture: a Claude Read of an image or a browser screenshot, a Codex
-`view_image` or image generation, or an MCP tool result with an image block. Those go through the
-same `file.image` RPC; an `http(s)` or `data:` source loads in the image view directly, and the
-header shows the alt text, or the file name when the alt is just "Image".
+`view_image` or image generation, or an MCP tool result with an image block. A file source reads
+its header through the same `file.image` RPC and Paseo loads the file itself; an `http(s)` or
+`data:` source loads in the image view directly. The header shows the alt text, or the file name
+when the alt is just "Image".
 
 ### Edit
 

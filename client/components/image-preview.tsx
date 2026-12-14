@@ -104,7 +104,7 @@ export function ImagePreview({ path, file, tokens, onReveal }: ImagePreviewProps
         // React Native style.
         canvas: {
           padding: 10,
-          alignItems: "center",
+          alignItems: "stretch",
           justifyContent: "center",
           backgroundColor: tokens.surface0,
         },
@@ -149,7 +149,7 @@ export function ImagePreview({ path, file, tokens, onReveal }: ImagePreviewProps
             </Text>
           ))}
         </View>
-        {file?.dataUri ? (
+        {file?.uri ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={shown ? "Hide the image" : "Show the image"}
@@ -164,11 +164,11 @@ export function ImagePreview({ path, file, tokens, onReveal }: ImagePreviewProps
 
       {file === null ? (
         <Text style={styles.message}>Reading the file…</Text>
-      ) : file.dataUri === null ? (
+      ) : file.uri === null ? (
         <Text style={styles.message}>{file.error ?? "The image could not be read."}</Text>
       ) : shown ? (
         <View style={styles.canvas}>
-          <Markdown>{markdownImage(file.dataUri, path)}</Markdown>
+          <Markdown>{markdownImage(file.uri, path)}</Markdown>
         </View>
       ) : null}
     </View>
