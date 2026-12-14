@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useSyncExternalStore } from "react";
+import type { ViewProps } from "react-native";
 import { usePaseo } from "@getpaseo/plugin/client";
 import type { PaseoApi, PaseoAgentTimelineSubscription } from "@getpaseo/client";
 import type { TaskItemData, TaskListData } from "../../shared/contracts";
@@ -110,6 +111,38 @@ export function useChecklistRowVisible(
   const readSnapshot = useCallback(() => feeds.get(agentId)?.snapshot, [agentId]);
   const snapshot = useSyncExternalStore(subscribeChecklist, readSnapshot, readSnapshot);
   return !enabled || checklistRowVisible(snapshot, key);
+}
+
+const checklistStyles = new Map<string, { element: HTMLStyleElement; users: number }>();
+
+/** Retain the last rendered row for duplicate snapshots in one web chat. */
+export function useChecklistRowMarker(key: string, enabled: boolean): ViewProps {
+  const marker = enabled && typeof document !== "undefined" ? encodeURIComponent(key) : null;
+  useLayoutEffect(() => {
+    if (marker === null) return;
+    let rule = checklistStyles.get(marker);
+    if (!rule) {
+      const element = document.createElement("style");
+      // Paseo may project one snapshot into several activity rows. Scope the
+      // sibling selector to the chat so another pane gets its own card.
+      const row = '[data-plugin-row="true"]';
+      const card = `[data-bcchecklist="${marker}"]`;
+      element.textContent = `[data-testid="agent-chat-scroll"] ${row}:has(${card}):has(~ ${row} ${card}) {
+        display: none !important;
+      }`;
+      document.head.append(element);
+      rule = { element, users: 0 };
+      checklistStyles.set(marker, rule);
+    }
+    rule.users += 1;
+    return () => {
+      rule.users -= 1;
+      if (rule.users > 0) return;
+      rule.element.remove();
+      checklistStyles.delete(marker);
+    };
+  }, [marker]);
+  return marker === null ? {} : ({ dataSet: { bcchecklist: marker } } as unknown as ViewProps);
 }
 
 export function toTaskListData(items: unknown): TaskListData {

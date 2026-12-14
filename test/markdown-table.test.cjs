@@ -246,12 +246,12 @@ test("MarkdownView table keeps a single ScrollView across layout transitions and
   assert.equal(scrollBefore[0].props.scrollEnabled, true);
   assert.equal(scrollBefore[0].props.showsHorizontalScrollIndicator, true);
 
-  // Card width 300: fits without scrolling, still the same single ScrollView
+  // Card width 300: fits, but leaves web touch panning enabled without an indicator
   outer.props.onLayout({ nativeEvent: { layout: { width: 300 } } });
   const fittedTree = h.render();
   const scrollFitted = h.findAll(fittedTree, (n) => n.type === "ScrollView");
   assert.equal(scrollFitted.length, 1);
-  assert.equal(scrollFitted[0].props.scrollEnabled, false);
+  assert.equal(scrollFitted[0].props.scrollEnabled, true);
   assert.equal(scrollFitted[0].props.showsHorizontalScrollIndicator, false);
 
   // Very narrow card width 150: falls back to scrolling with discoverable indicator

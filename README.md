@@ -175,7 +175,7 @@ The transformer removes older content when no observed agent needs it as its new
 This removes the empty host wrapper for those older updates. Refreshes occur at most once per frame (16 ms).
 If another agent still needs the same content, the renderer hides only its agent's older card. A host wrapper can remain.
 An unanswered feed prevents transformer suppression. A complete empty history does not block other agents.
-Identical updates of the newest list stay visible because the SDK cannot distinguish them.
+In web chats, Live checklist shows the last row for each identical checklist snapshot within the same chat.
 The plugin removes cached feed data after the last row for that agent unmounts.
 Turn the setting off to show each update.
 
