@@ -27,6 +27,7 @@ import { publishHubSnapshot } from "./hub-activity";
 import { MarkdownView } from "./components/markdown/markdown-view";
 import { TimelineTailHub } from "./components/hub-live";
 import { ChecklistFeed, toTaskListData, useChecklistRowMarker, useChecklistRowVisible } from "./components/checklist-live";
+import { useHydratedPromptImages } from "./components/prompt-images-live";
 import {
   ReasoningFeed,
   reasoningKey,
@@ -421,6 +422,8 @@ export interface LiveUserMessagePayload {
   images?: string[];
   /** The host's own id for this message, when the provider gave one. */
   messageId?: string;
+  /** Client-assigned id before provider confirmation, used to hydrate images. */
+  clientMessageId?: string;
 }
 
 /**
@@ -454,8 +457,20 @@ export function LiveUserMessageRenderer({
   const snapshot = useAgent(agentId, (agent) => ({
     status: agent.status,
     updatedAt: agent.updatedAt,
+    cwd: agent.cwd,
   }));
   const running = snapshot?.status === "running";
+  const hydratedImages = useHydratedPromptImages(
+    agentId,
+    {
+      text: item.data.text,
+      timestampMs: timestamp.getTime(),
+      messageId: item.data.messageId,
+      clientMessageId: item.data.clientMessageId,
+    },
+    item.data.images,
+    snapshot?.cwd,
+  );
 
   const [usage, setUsage] = useState<TurnUsage | null>(null);
   const [frozen, setFrozen] = useState(false);
@@ -490,7 +505,7 @@ export function LiveUserMessageRenderer({
       ) : (
         <UserMessage
           text={item.data.text}
-          images={item.data.images}
+          images={hydratedImages}
           timestamp={timestamp}
           tokens={tokens}
           usage={observedLive ? usage : null}

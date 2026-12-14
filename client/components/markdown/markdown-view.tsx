@@ -10,11 +10,14 @@ import { openLink } from "../open-link";
 import { openPathLinkMenu, pathTargetProps } from "../path-link-menu";
 import {
   parseMarkdown,
+  hasMathSpan,
+  inlineToText,
   isFilePathToken,
   type MdAlign, type MdBlock, type MdInline,
   type MdListItem,
 } from "./parse";
 import { classifyMarkdownLink } from "./link-target";
+import { HostMarkdown } from "./host-markdown";
 import { MarkdownImage } from "./markdown-image";
 import { fitColumnWidths, MIN_FIT_COLUMN, TABLE_END_PADDING } from "./table-layout";
 
@@ -320,7 +323,7 @@ function renderBlock(
     }
 
     case "paragraph":
-      return renderParagraph(block.spans, key, context);
+      return renderParagraph(block.spans, key, context, block.raw);
 
     case "list": {
       const numberWidth = orderedColumnWidth(block.items, metrics);
@@ -336,11 +339,24 @@ function renderBlock(
     case "quote":
       return (
         <View key={key} style={styles.quote}>
-      {block.paragraphs.map((spans, index) => (
-        <Text key={`${key}q${index}`} selectable style={styles.quoteText}>
-          {renderInline(spans, styles, `${key}q${index}`, context.onRevealFile, context.cwd)}
-        </Text>
-      ))}
+          {block.paragraphs.map((spans, index) => {
+            const raw = block.rawParagraphs?.[index];
+            if (raw !== undefined) {
+              return (
+                <HostMarkdown
+                  key={`${key}q${index}`}
+                  source={raw}
+                  fallback={inlineToText(spans)}
+                  style={styles.quoteText}
+                />
+              );
+            }
+            return (
+              <Text key={`${key}q${index}`} selectable style={styles.quoteText}>
+                {renderInline(spans, styles, `${key}q${index}`, context.onRevealFile, context.cwd)}
+              </Text>
+            );
+          })}
         </View>
       );
 
@@ -358,6 +374,16 @@ function renderBlock(
             foldAfterLines={context.foldCodeAfter}
           />
         </View>
+      );
+
+    case "math":
+      return (
+        <HostMarkdown
+          key={key}
+          source={`$$\n${block.tex}\n$$`}
+          fallback={block.raw}
+          style={styles.plain}
+        />
       );
 
     case "rule":
@@ -381,9 +407,24 @@ function renderBlock(
  * stands between them as a block, which is also how the daemon writes one: a
  * reply that is nothing but `![Image](file:///...)`.
  */
-function renderParagraph(spans: MdInline[], key: string, context: RenderContext): React.ReactNode {
+function renderParagraph(
+  spans: MdInline[],
+  key: string,
+  context: RenderContext,
+  raw?: string,
+): React.ReactNode {
   const { styles, tokens, cwd } = context;
   if (!spans.some((span) => span.kind === "image")) {
+    if (raw !== undefined && hasMathSpan(spans)) {
+      return (
+        <HostMarkdown
+          key={key}
+          source={raw}
+          fallback={inlineToText(spans)}
+          style={styles.paragraph}
+        />
+      );
+    }
     return (
       <Text key={key} selectable style={styles.paragraph}>
         {renderInline(spans, styles, key, context.onRevealFile, cwd)}
@@ -443,11 +484,19 @@ function renderItem(
   const indentStyle = styles[INDENT_KEYS[depth] ?? "indent0"];
   // The body is the flexible column, so a wrapped second line starts under the
   // item's first character instead of under its marker.
-  const body = (
-    <Text selectable style={item.checked === true ? styles.itemTextDone : styles.itemText}>
-      {renderInline(item.spans, styles, key, context.onRevealFile, context.cwd)}
-    </Text>
-  );
+  const body =
+    item.raw !== undefined ? (
+      <HostMarkdown
+        source={item.raw}
+        fallback={inlineToText(item.spans)}
+        style={item.checked === true ? styles.itemTextDone : styles.itemText}
+        containerStyle={{ flex: 1, minWidth: 0 }}
+      />
+    ) : (
+      <Text selectable style={item.checked === true ? styles.itemTextDone : styles.itemText}>
+        {renderInline(item.spans, styles, key, context.onRevealFile, context.cwd)}
+      </Text>
+    );
 
   if (item.checked !== undefined) {
     return (
@@ -663,6 +712,12 @@ function renderInline(
             {span.path}
           </Text>
         );
+      case "math":
+        return (
+          <Text key={key} selectable style={styles.emphasis}>
+            {span.tex}
+          </Text>
+        );
       case "strong":
         return (
           <Text key={key} selectable style={styles.strong}>
@@ -788,6 +843,9 @@ function inlineWidth(spans: MdInline[], size: number, ratio: number): number {
         break;
       case "filePath":
         width += span.path.length * size * ratio;
+        break;
+      case "math":
+        width += span.tex.length * size * ratio;
         break;
       default:
         width += inlineWidth(span.spans, size, ratio);

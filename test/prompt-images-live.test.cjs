@@ -1,0 +1,163 @@
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { createRequire } = require("node:module");
+const { resolve, dirname } = require("node:path");
+const { runInThisContext } = require("node:vm");
+const test = require("node:test");
+const ts = require("typescript");
+
+function loadTs(relPath, mocks = {}) {
+  const cache = new Map();
+  function load(target) {
+    const filename = resolve(__dirname, "..", target);
+    if (cache.has(filename)) return cache.get(filename).exports;
+    const mod = { exports: {} };
+    cache.set(filename, mod);
+    const source = ts.transpileModule(readFileSync(filename, "utf8"), {
+      fileName: filename,
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2020,
+        jsx: ts.JsxEmit.ReactJSX,
+      },
+    }).outputText;
+    const localRequire = (id) => {
+      if (id in mocks) return mocks[id];
+      if (id.startsWith(".")) {
+        const base = resolve(dirname(filename), id);
+        for (const ext of [".ts", ".tsx"]) {
+          try {
+            readFileSync(base + ext, "utf8");
+            return load(base + ext);
+          } catch {
+            // Try next extension.
+          }
+        }
+        return new Proxy({}, { get: (_, key) => key });
+      }
+      return createRequire(filename)(id);
+    };
+    runInThisContext(`(function(require,module,exports){${source}\n})`, { filename })(
+      localRequire,
+      mod,
+      mod.exports,
+    );
+    return mod.exports;
+  }
+  return load(relPath);
+}
+
+const {
+  extractDaemonUserImages,
+  findPromptImagesForMessage,
+} = loadTs("client/components/prompt-images-live.tsx", {
+  react: {
+    useCallback: (fn) => fn,
+    useEffect: () => {},
+    useMemo: (fn) => fn(),
+    useState: (v) => [v, () => {}],
+    useSyncExternalStore: (_, get) => get(),
+  },
+  "@getpaseo/plugin/client": {
+    usePaseo: () => ({}),
+    useRpc: () => async () => ({ dataUri: null }),
+  },
+  "../../shared/image-rpc": { imageRpc: {} },
+});
+
+test("extractDaemonUserImages reads UploadedImage[] paths and direct URIs (#17/#58)", () => {
+  const item = {
+    type: "user_message",
+    text: "Check this screenshot",
+    messageId: "msg-1",
+    images: [
+      {
+        id: "img-1",
+        fileName: "screen.png",
+        mimeType: "image/png",
+        size: 12345,
+        path: "/home/user/.paseo/uploads/screen.png",
+      },
+      {
+        id: "img-2",
+        fileName: "dup.png",
+        mimeType: "image/png",
+        size: 12345,
+        path: "/home/user/.paseo/uploads/screen.png",
+      },
+    ],
+  };
+
+  assert.deepEqual(extractDaemonUserImages(item), [
+    { path: "/home/user/.paseo/uploads/screen.png" },
+  ]);
+
+  const inlineItem = {
+    type: "user_message",
+    text: "Pasted",
+    images: ["data:image/png;base64,AAAA"],
+  };
+  assert.deepEqual(extractDaemonUserImages(inlineItem), [
+    { uri: "data:image/png;base64,AAAA" },
+  ]);
+});
+
+test("findPromptImagesForMessage matches by messageId, clientMessageId, and timestamp/text fallback (#17)", () => {
+  const t0 = Date.parse("2026-12-14T10:00:00Z");
+  const snapshot = {
+    entries: [
+      {
+        at: t0,
+        text: "same text",
+        messageId: "m-1",
+        clientMessageId: "c-1",
+        sources: [{ path: "/uploads/one.png" }],
+      },
+      {
+        at: t0 + 60_000,
+        text: "same text",
+        messageId: "m-2",
+        clientMessageId: "c-2",
+        sources: [{ path: "/uploads/two.png" }],
+      },
+    ],
+  };
+
+  // Exact messageId match wins regardless of timestamp
+  assert.deepEqual(
+    findPromptImagesForMessage(snapshot, {
+      text: "different",
+      timestampMs: 0,
+      messageId: "m-2",
+    }),
+    [{ path: "/uploads/two.png" }],
+  );
+
+  // Exact clientMessageId match works before provider assigns messageId
+  assert.deepEqual(
+    findPromptImagesForMessage(snapshot, {
+      text: "different",
+      timestampMs: 0,
+      clientMessageId: "c-1",
+    }),
+    [{ path: "/uploads/one.png" }],
+  );
+
+  // Fallback by text + closest timestamp within window
+  assert.deepEqual(
+    findPromptImagesForMessage(snapshot, {
+      text: "same text",
+      timestampMs: t0 + 60_500,
+    }),
+    [{ path: "/uploads/two.png" }],
+  );
+
+  // Outside timestamp window returns empty (avoids attaching to wrong turn)
+  assert.deepEqual(
+    findPromptImagesForMessage(snapshot, {
+      text: "same text",
+      timestampMs: t0 + 300_000,
+    }),
+    [],
+  );
+});

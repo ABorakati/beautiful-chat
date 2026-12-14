@@ -279,9 +279,13 @@ export default function contribute(client: PluginClientContext) {
       // Replacing the item drops whatever this renderer does not carry, so a
       // message with an attachment it cannot show is left to the host.
       if (images.hasUnrenderable) return undefined;
+      const clientMessageId =
+        "clientMessageId" in item && typeof (item as { clientMessageId?: unknown }).clientMessageId === "string"
+          ? (item as { clientMessageId: string }).clientMessageId
+          : undefined;
       // `messageId` rides along so the renderer can carry the host's own
-      // `data-history-row-id`, which is the id the chat outline scrolls to.
-      // Replacing the item leaves the outline nothing to find otherwise.
+      // `data-history-row-id`, which is the id the chat outline scrolls to,
+      // and match canonical daemon timeline rows to hydrate pasted images.
       return {
         items: [
           {
@@ -292,6 +296,7 @@ export default function contribute(client: PluginClientContext) {
               text: item.text,
               ...(images.uris.length > 0 ? { images: images.uris } : {}),
               ...(item.messageId ? { messageId: item.messageId } : {}),
+              ...(clientMessageId ? { clientMessageId } : {}),
             }),
           },
         ],
@@ -306,6 +311,7 @@ export default function contribute(client: PluginClientContext) {
       text: z.string(),
       images: z.array(z.string()).optional(),
       messageId: z.string().optional(),
+      clientMessageId: z.string().optional(),
     }),
     Component: LiveUserMessageRenderer,
   });

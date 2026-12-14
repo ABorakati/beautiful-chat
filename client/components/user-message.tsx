@@ -158,13 +158,15 @@ export function UserMessage({
 
   const promptContent = (
     <>
-      <Text
-        selectable
-        style={styles.text}
-        numberOfLines={folded ? FOLD_PREVIEW_LINES : undefined}
-      >
-        {text}
-      </Text>
+      {text.length > 0 || !images?.length ? (
+        <Text
+          selectable
+          style={styles.text}
+          numberOfLines={folded ? FOLD_PREVIEW_LINES : undefined}
+        >
+          {text}
+        </Text>
+      ) : null}
       {foldable ? (
         <Pressable
           accessibilityRole="button"

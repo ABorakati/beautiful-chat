@@ -24,7 +24,9 @@ export type MdInline =
   /** `![alt](src)`. The renderer decides whether `src` is something it can draw. */
   | { kind: "image"; src: string; alt: string }
   /** A local path the reply mentions, which the client can offer to show. */
-  | { kind: "filePath"; path: string };
+  | { kind: "filePath"; path: string }
+  /** Inline LaTeX math (`$...$` or `\(...\)`). */
+  | { kind: "math"; tex: string; raw: string };
 
 /** One table cell, already reduced to inline runs. */
 export type MdCell = MdInline[];
@@ -36,6 +38,8 @@ export type MdHeadingLevel = 1 | 2 | 3 | 4;
 
 export interface MdListItem {
   spans: MdInline[];
+  /** Preserved source markdown when the item contains inline math. */
+  raw?: string;
   /** 0 for a top-level item, one step per indent level the author opened. */
   depth: number;
   /** Per item, not per list: `1.` nested under `-` keeps its own kind. */
@@ -48,16 +52,20 @@ export interface MdListItem {
 
 export type MdBlock =
   | { kind: "heading"; level: MdHeadingLevel; spans: MdInline[] }
-  | { kind: "paragraph"; spans: MdInline[] }
+  | { kind: "paragraph"; spans: MdInline[]; raw?: string }
   | { kind: "list"; ordered: boolean; items: MdListItem[] }
-  | { kind: "quote"; paragraphs: MdInline[][] }
+  | { kind: "quote"; paragraphs: MdInline[][]; rawParagraphs?: Array<string | undefined> }
   | { kind: "code"; code: string; language: string }
+  | { kind: "math"; tex: string; raw: string }
   | { kind: "rule" }
   | { kind: "table"; header: MdCell[]; rows: MdCell[][]; align: MdAlign[] }
   /** The degraded case: source that opened a construct it never closed. */
   | { kind: "plain"; text: string };
 
 const FENCE_RE = /^ {0,3}(`{3,}|~{3,})[ \t]*(\S*)/;
+const MATH_BLOCK_OPEN_RE = /^ {0,3}(\$\$|\\\[)(.*)$/;
+const MATH_SIGNAL_RE = /[\\^_=<>+*/{}|~≤≥≠≈×∈→]/;
+const PROSE_WORDS_RE = /\b[a-z]{3,}\s+[a-z]{3,}\b/;
 const HEADING_RE = /^ {0,3}(#{1,6})[ \t]+(.*)$/;
 // Three or more of one marker, nothing else. Checked before the bullet rule,
 // which `- - -` would otherwise claim as a list item.
@@ -112,6 +120,12 @@ export function parseMarkdown(text: string, options?: { marks?: boolean }): MdBl
       continue;
     }
 
+    const mathOpen = MATH_BLOCK_OPEN_RE.exec(line);
+    if (mathOpen !== null) {
+      index = readMathBlock(lines, index, mathOpen, blocks);
+      continue;
+    }
+
     const heading = HEADING_RE.exec(line);
     if (heading !== null) {
       const hashes = (heading[1] ?? "#").length;
@@ -154,6 +168,7 @@ function startsBlock(lines: string[], index: number): boolean {
   const line = lines[index] ?? "";
   if (line.trim() === "") return true;
   if (FENCE_RE.test(line)) return true;
+  if (MATH_BLOCK_OPEN_RE.test(line)) return true;
   if (HEADING_RE.test(line)) return true;
   if (RULE_RE.test(line)) return true;
   if (QUOTE_RE.test(line)) return true;
@@ -198,6 +213,75 @@ function readFence(lines: string[], start: number, match: RegExpExecArray, out: 
 }
 
 /**
+ * Display math blocks (`$$...$$` or `\[...\]`), single-line or multi-line.
+ * An unterminated block degrades to `plain` so streaming formulas never vanish.
+ */
+function readMathBlock(
+  lines: string[],
+  start: number,
+  match: RegExpExecArray,
+  out: MdBlock[],
+): number {
+  const opener = match[1] ?? "$$";
+  const closeToken = opener === "$$" ? "$$" : "\\]";
+  const rest = (match[2] ?? "").trim();
+
+  // Single-line form: `$$ E = mc^2 $$` or `\[ E = mc^2 \]`
+  if (rest.length > 0) {
+    const closeIdx = rest.lastIndexOf(closeToken);
+    if (closeIdx > -1 && rest.slice(closeIdx + closeToken.length).trim() === "") {
+      const tex = rest.slice(0, closeIdx).trim();
+      if (tex.length > 0) {
+        out.push({ kind: "math", tex, raw: lines[start] ?? "" });
+        return start + 1;
+      }
+    }
+  }
+
+  const body: string[] = [];
+  if (rest.length > 0) body.push(rest);
+  let index = start + 1;
+  let closed = false;
+
+  while (index < lines.length) {
+    const line = lines[index] ?? "";
+    const trimmed = line.trim();
+    if (trimmed === closeToken) {
+      closed = true;
+      index++;
+      break;
+    }
+    if (trimmed.endsWith(closeToken)) {
+      const before = trimmed.slice(0, -closeToken.length).trim();
+      if (before.length > 0) body.push(before);
+      closed = true;
+      index++;
+      break;
+    }
+    body.push(line);
+    index++;
+  }
+
+  const tex = body.join("\n").trim();
+  if (!closed || tex.length === 0) {
+    out.push({ kind: "plain", text: lines.slice(start, index).join("\n") });
+    return index;
+  }
+
+  out.push({ kind: "math", tex, raw: lines.slice(start, index).join("\n") });
+  return index;
+}
+
+/** True when any span in the tree is inline LaTeX math. */
+export function hasMathSpan(spans: MdInline[]): boolean {
+  for (const span of spans) {
+    if (span.kind === "math") return true;
+    if ("spans" in span && hasMathSpan(span.spans)) return true;
+  }
+  return false;
+}
+
+/**
  * Consecutive `>` lines only. A lazy continuation — prose under a quote with no
  * marker of its own — reads as the next paragraph instead, which is what an
  * assistant that forgot the marker actually meant.
@@ -226,18 +310,27 @@ function readQuote(
   }
 
   const paragraphs: MdInline[][] = [];
+  const rawParagraphs: Array<string | undefined> = [];
   let run: string[] = [];
+  const flushRun = () => {
+    if (run.length === 0) return;
+    const joined = joinSoft(run);
+    const spans = parseInline(joined, 0, marks);
+    paragraphs.push(spans);
+    rawParagraphs.push(hasMathSpan(spans) ? joined : undefined);
+    run = [];
+  };
   for (const line of collected) {
     if (line.trim() === "") {
-      if (run.length > 0) paragraphs.push(parseInline(joinSoft(run), 0, marks));
-      run = [];
+      flushRun();
       continue;
     }
     run.push(line);
   }
-  if (run.length > 0) paragraphs.push(parseInline(joinSoft(run), 0, marks));
+  flushRun();
 
-  out.push({ kind: "quote", paragraphs });
+  const hasRaw = rawParagraphs.some((r) => r !== undefined);
+  out.push({ kind: "quote", paragraphs, ...(hasRaw ? { rawParagraphs } : {}) });
   return index === start ? start + 1 : index;
 }
 
@@ -274,9 +367,16 @@ function readList(lines: string[], start: number, out: MdBlock[], marks: boolean
       continue;
     }
 
-    // A rule, a heading or a fence ends the list rather than being swallowed as
-    // item text: losing a code block inside a bullet is worse than ending early.
-    if (RULE_RE.test(raw) || HEADING_RE.test(raw) || FENCE_RE.test(raw)) break;
+    // A rule, heading, fence, or math block ends the list rather than being
+    // swallowed as item text.
+    if (
+      RULE_RE.test(raw) ||
+      HEADING_RE.test(raw) ||
+      FENCE_RE.test(raw) ||
+      MATH_BLOCK_OPEN_RE.test(raw)
+    ) {
+      break;
+    }
 
     const bullet = BULLET_RE.exec(raw);
     const ordered = bullet === null ? ORDERED_RE.exec(raw) : null;
@@ -329,10 +429,12 @@ function readList(lines: string[], start: number, out: MdBlock[], marks: boolean
   // stray bullet out of the card instead of drawing a marker beside nothing.
   const parsed: MdListItem[] = [];
   for (const item of items) {
-    const spans = parseInline(item.text.trim(), 0, marks);
+    const trimmed = item.text.trim();
+    const spans = parseInline(trimmed, 0, marks);
     if (spans.length === 0) continue;
     const entry: MdListItem = {
       spans,
+      ...(hasMathSpan(spans) ? { raw: trimmed } : {}),
       depth: item.depth,
       ordered: item.ordered,
       index: item.index,
@@ -488,7 +590,13 @@ function readParagraph(lines: string[], start: number, out: MdBlock[], marks: bo
   }
 
   if (collected.length === 0) return start + 1;
-  out.push({ kind: "paragraph", spans: parseInline(joinSoft(collected), 0, marks) });
+  const joined = joinSoft(collected);
+  const spans = parseInline(joined, 0, marks);
+  out.push({
+    kind: "paragraph",
+    spans,
+    ...(hasMathSpan(spans) ? { raw: joined } : {}),
+  });
   return index;
 }
 
@@ -537,10 +645,39 @@ function parseInline(src: string, depth = 0, marks = true): MdInline[] {
 
     if (ch === "\\") {
       const next = src[index + 1] ?? "";
+      // Inline LaTeX math: `\(...\)`
+      if (next === "(") {
+        const close = findParenMathClose(src, index + 2);
+        if (close > index + 2) {
+          const tex = src.slice(index + 2, close).trim();
+          if (tex.length > 0) {
+            flush();
+            out.push({ kind: "math", tex, raw: src.slice(index, close + 2) });
+            index = close + 2;
+            continue;
+          }
+        }
+      }
       if (ESCAPABLE_RE.test(next)) {
         buffer += next;
         index += 2;
         continue;
+      }
+    }
+
+    // Inline LaTeX math: `$...$` (guarded against currency like `$5 and $10`
+    // and shell variables like `$HOME`).
+    if (ch === "$" && src[index + 1] !== "$") {
+      const prev = src[index - 1] ?? "";
+      if (!/[0-9\\$]/.test(prev)) {
+        const close = findDollarMathClose(src, index);
+        if (close > index + 1) {
+          const tex = src.slice(index + 1, close);
+          flush();
+          out.push({ kind: "math", tex, raw: src.slice(index, close + 1) });
+          index = close + 1;
+          continue;
+        }
       }
     }
 
@@ -693,6 +830,54 @@ function parseInline(src: string, depth = 0, marks = true): MdInline[] {
 
   flush();
   return out;
+}
+
+/** Finds the closing `\)` for an inline `\(...\)` math span. */
+function findParenMathClose(src: string, start: number): number {
+  for (let i = start; i < src.length - 1; i++) {
+    if (src[i] === "\\" && src[i + 1] === ")") return i;
+    if (src[i] === "\\" && src[i + 1] === "\\") {
+      i++;
+      continue;
+    }
+  }
+  return -1;
+}
+
+/**
+ * Finds the closing `$` for inline `$...$` math, rejecting currency ranges
+ * (`$5 and $10`), whitespace-padded delimiters, and multi-word plain prose.
+ */
+function findDollarMathClose(src: string, open: number): number {
+  const first = src[open + 1] ?? "";
+  if (first === "" || /\s/.test(first) || first === "$") return -1;
+
+  for (let i = open + 1; i < src.length; i++) {
+    const c = src[i];
+    if (c === "\n") return -1;
+    if (c === "\\") {
+      i++;
+      continue;
+    }
+    if (c !== "$") continue;
+    if (src[i + 1] === "$") return -1;
+    // Closing `$` cannot sit after whitespace or directly before a digit.
+    if (/\s/.test(src[i - 1] ?? "")) return -1;
+    if (/[0-9]/.test(src[i + 1] ?? "")) return -1;
+    const inner = src.slice(open + 1, i);
+    if (!isLikelyInlineMath(inner)) return -1;
+    return i;
+  }
+  return -1;
+}
+
+function isLikelyInlineMath(inner: string): boolean {
+  if (!inner.trim()) return false;
+  // Pure currency/number without math operators (e.g. `$5.00$`).
+  if (/^[0-9]/.test(inner) && !MATH_SIGNAL_RE.test(inner)) return false;
+  // Plain English prose without math operators (e.g. `$foo bar baz$`).
+  if (PROSE_WORDS_RE.test(inner) && !MATH_SIGNAL_RE.test(inner)) return false;
+  return true;
 }
 
 /**
@@ -862,6 +1047,7 @@ export function inlineToText(spans: MdInline[]): string {
   let out = "";
   for (const span of spans) {
     if (span.kind === "text" || span.kind === "codeSpan") out += span.text;
+    else if (span.kind === "math") out += span.tex;
     else if (span.kind === "image") out += span.alt;
     else if (span.kind === "filePath") out += span.path;
     else out += inlineToText(span.spans);
