@@ -115,9 +115,21 @@ export function useChecklistRowVisible(
 
 const checklistStyles = new Map<string, { element: HTMLStyleElement; users: number }>();
 
+/** Short deterministic CSS-safe identifier for a checklist snapshot key. */
+export function checklistMarkerId(key: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < key.length; i++) {
+    const c = key.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193);
+    h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b);
+  }
+  return `c-${(h1 >>> 0).toString(36)}-${(h2 >>> 0).toString(36)}-${key.length.toString(36)}`;
+}
+
 /** Retain the last rendered row for duplicate snapshots in one web chat. */
 export function useChecklistRowMarker(key: string, enabled: boolean): ViewProps {
-  const marker = enabled && typeof document !== "undefined" ? encodeURIComponent(key) : null;
+  const marker = enabled && typeof document !== "undefined" ? checklistMarkerId(key) : null;
   useLayoutEffect(() => {
     if (marker === null) return;
     let rule = checklistStyles.get(marker);

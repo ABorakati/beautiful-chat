@@ -15,7 +15,7 @@ import { hostFontEscape } from "./components/host-font-escape";
 import { pathContextProps } from "./components/path-link-menu";
 import { promptRowAnchor } from "./components/prompt-anchor";
 import { surfaceProps } from "./components/view-props";
-import { useSelectionActions } from "./components/selection-actions";
+import { agentSurfaceProps, useSelectionActions } from "./components/selection-actions";
 import { usePointerGlow } from "./components/glow";
 import { useFrostedGlass } from "./components/frosted";
 import type { TurnUsage } from "./components/user-message";
@@ -117,7 +117,7 @@ export function LiveToolCallRenderer({
   // Telemetry is a status line, not a call: no header, no body, no disclosure.
   if (calloutData.tool === "status" && calloutData.telemetry) {
     return (
-      <View {...hostFontEscape}>
+      <View {...surfaceProps(hostFontEscape, agentSurfaceProps(agentId))}>
         <StatusLine
           title={calloutData.title}
           data={calloutData.telemetry}
@@ -136,7 +136,7 @@ export function LiveToolCallRenderer({
     const envelope = parseSystemEnvelope(calloutData.text ?? "");
     if (envelope) {
       return (
-        <View {...hostFontEscape}>
+        <View {...surfaceProps(hostFontEscape, agentSurfaceProps(agentId))}>
           <SystemCard envelope={envelope} tokens={tokens} />
         </View>
       );
@@ -236,7 +236,7 @@ export function LiveReasoningRenderer({
 
   if (!reasoningVisible) return null;
   return (
-    <View {...hostFontEscape}>
+    <View {...surfaceProps(hostFontEscape, agentSurfaceProps(agentId))}>
       <ReasoningTrace
         data={reasoningData}
         tokens={tokens}
@@ -276,7 +276,7 @@ export function LiveTodoRenderer({
   if (!visible) return null;
 
   return (
-    <View {...surfaceProps(hostFontEscape, checklistMarker)}>
+    <View {...surfaceProps(hostFontEscape, agentSurfaceProps(agentId), checklistMarker)}>
       <TaskList data={taskListData} tokens={tokens} />
     </View>
   );
@@ -367,7 +367,7 @@ export function LiveAssistantRenderer({
  * which reads as a different product beside the plugin's callouts. Both carry
  * only a level and a message, so the card is a badge plus that message.
  */
-export function LiveNoticeRenderer({ item, theme }: PluginTimelineItemProps<LiveNoticePayload>) {
+export function LiveNoticeRenderer({ agentId, item, theme }: PluginTimelineItemProps<LiveNoticePayload>) {
   const preferences = useEnhancerPreferences();
   const tokens = useThemeTokens(theme.colors, preferences);
   useSelectionActions(tokens, preferences.selectionActions);
@@ -387,7 +387,7 @@ export function LiveNoticeRenderer({ item, theme }: PluginTimelineItemProps<Live
   );
 
   return (
-    <View {...hostFontEscape}>
+    <View {...surfaceProps(hostFontEscape, agentSurfaceProps(agentId))}>
       <NoticeCallout data={noticeData} tokens={tokens} />
     </View>
   );
@@ -461,7 +461,7 @@ export function LiveUserMessageRenderer({
   const envelope = useMemo(() => parseSystemEnvelope(item.data.text), [item.data.text]);
 
   return (
-    <View {...surfaceProps(hostFontEscape, promptRowAnchor(item.data.messageId))}>
+    <View {...surfaceProps(hostFontEscape, agentSurfaceProps(agentId), promptRowAnchor(item.data.messageId))}>
       {envelope ? (
         <SystemCard envelope={envelope} tokens={tokens} />
       ) : (

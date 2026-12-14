@@ -270,3 +270,105 @@ test("MarkdownView table keeps a single ScrollView across layout transitions and
   assert.equal(largeScroll.props.scrollEnabled, true);
   assert.equal(largeScroll.props.showsHorizontalScrollIndicator, true);
 });
+
+test("MarkdownView table disables horizontal ScrollView on native when columns fit", () => {
+  const md = [
+    "| Key | Value |",
+    "| --- | --- |",
+    "| foo | bar |",
+  ].join("\n");
+
+  const h = renderMarkdownTable(md, { platform: "ios" });
+  const outer = h.findAll(h.render(), (n) => n.type === "View" && typeof n.props?.onLayout === "function")[0];
+  outer.props.onLayout({ nativeEvent: { layout: { width: 320 } } });
+  const scrollFitted = h.findAll(h.render(), (n) => n.type === "ScrollView")[0];
+  assert.equal(scrollFitted.props.scrollEnabled, false);
+  assert.equal(scrollFitted.props.showsHorizontalScrollIndicator, false);
+
+  outer.props.onLayout({ nativeEvent: { layout: { width: 80 } } });
+  const scrollNarrow = h.findAll(h.render(), (n) => n.type === "ScrollView")[0];
+  assert.equal(scrollNarrow.props.scrollEnabled, true);
+  assert.equal(scrollNarrow.props.showsHorizontalScrollIndicator, true);
+});
+
+test("useChecklistRowMarker hashes large checklist keys and refcounts <style> rules", () => {
+  const appended = [];
+  const removed = [];
+  const fakeDocument = {
+    head: {
+      append(el) {
+        appended.push(el);
+      },
+    },
+    createElement(tag) {
+      const el = {
+        tagName: tag.toUpperCase(),
+        textContent: "",
+        remove() {
+          removed.push(el);
+        },
+      };
+      return el;
+    },
+  };
+
+  const cleanups = [];
+  const react = {
+    useCallback: (fn) => fn,
+    useEffect: () => {},
+    useLayoutEffect: (fn) => {
+      const cleanup = fn();
+      if (typeof cleanup === "function") cleanups.push(cleanup);
+    },
+    useSyncExternalStore: (_, get) => get(),
+  };
+
+  const modSource = ts.transpileModule(
+    readFileSync(resolve(__dirname, "..", "client/components/checklist-live.tsx"), "utf8"),
+    {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2020,
+        jsx: ts.JsxEmit.ReactJSX,
+      },
+    },
+  ).outputText;
+  const mod = { exports: {} };
+  const mocks = {
+    react,
+    "react/jsx-runtime": { jsx: (t, p) => ({ t, p }), jsxs: (t, p) => ({ t, p }) },
+    "@getpaseo/plugin/client": { usePaseo: () => ({}) },
+    "../preferences": { useEnhancerPreferences: () => ({ liveChecklist: true }) },
+  };
+  runInThisContext("(function(require,module,exports,document){" + modSource + "\n})")(
+    (id) => mocks[id],
+    mod,
+    mod.exports,
+    fakeDocument,
+  );
+
+  const { checklistMarkerId, useChecklistRowMarker } = mod.exports;
+  const largeKey = JSON.stringify(Array.from({ length: 40 }, (_, i) => [`id-${i}`, `Task number ${i} with long details`, false, "pending", null]));
+  const marker = checklistMarkerId(largeKey);
+  assert.match(marker, /^c-[a-z0-9]+-[a-z0-9]+-[a-z0-9]+$/);
+  assert.ok(marker.length < 32, `expected short marker, got ${marker.length}`);
+  assert.notEqual(checklistMarkerId("a"), checklistMarkerId("b"));
+
+  // Disabled returns empty props and appends no style
+  assert.deepEqual(useChecklistRowMarker(largeKey, false), {});
+  assert.equal(appended.length, 0);
+
+  // Two duplicate rows share one <style> rule
+  const propsA = useChecklistRowMarker(largeKey, true);
+  const propsB = useChecklistRowMarker(largeKey, true);
+  assert.equal(propsA.dataSet.bcchecklist, marker);
+  assert.equal(propsB.dataSet.bcchecklist, marker);
+  assert.equal(appended.length, 1);
+  assert.ok(appended[0].textContent.includes(`[data-bcchecklist="${marker}"]`));
+
+  // Removing the first user keeps the <style> active; removing the second cleans it up
+  cleanups[0]();
+  assert.equal(removed.length, 0);
+  cleanups[1]();
+  assert.equal(removed.length, 1);
+});

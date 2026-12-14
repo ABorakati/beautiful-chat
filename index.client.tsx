@@ -8,6 +8,7 @@ import { installPointerGlow } from "./client/components/glow";
 import { installHostNoticeStyle } from "./client/components/host-notice";
 import { installChatFind } from "./client/components/chat-find";
 import { installPathLinkMenu } from "./client/components/path-link-menu";
+import { installSelectionActions } from "./client/components/selection-actions";
 import { extractPromptImages } from "./client/prompt-images";
 import { parseMarkdown } from "./client/components/markdown/parse";
 import {
@@ -62,6 +63,8 @@ export default function contribute(client: PluginClientContext) {
   const removeChatFind = installChatFind();
   // Add copy, open, and reveal actions to path targets.
   const removePathLinkMenu = installPathLinkMenu(client);
+  // Let "Add to chat" target the owning agent's composer via Paseo's SDK.
+  const removeSelectionActions = installSelectionActions(client);
 
   // Configuration lives in the host Settings area. The plugin has no showcase
   // surface, panels, or Command Center item.
@@ -416,6 +419,7 @@ export default function contribute(client: PluginClientContext) {
     removeNoticeStyle();
     removeChatFind();
     removePathLinkMenu();
+    removeSelectionActions();
     removeToolTransformer();
     removeToolRenderer();
     stopSupersededReasoningWatch();

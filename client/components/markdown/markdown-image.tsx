@@ -5,6 +5,7 @@ import { revealPathRpc } from "../../../shared/file-rpc";
 import { type ImageFile, isImagePath, useImageFile } from "../../image-file";
 import { ImagePreview } from "../image-preview";
 import type { ExtendedThemeTokens } from "../theme-tokens";
+import { decodeLocalPath } from "./link-target";
 
 interface MarkdownImageProps {
   src: string;
@@ -55,7 +56,8 @@ export function resolveImageSource(src: string): ImageSource {
     return path === "" ? { kind: "none" } : { kind: "file", path };
   }
 
-  if (isImagePath(trimmed)) return { kind: "file", path: trimmed };
+  const decoded = decodeLocalPath(trimmed);
+  if (isImagePath(decoded)) return { kind: "file", path: decoded };
   return { kind: "none" };
 }
 

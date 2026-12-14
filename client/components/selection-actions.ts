@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Platform } from "react-native";
 import type { TextProps, ViewProps } from "react-native";
+import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { copyText } from "@getpaseo/plugin/client/ui";
 import { radius } from "./theme-tokens";
 import type { ExtendedThemeTokens } from "./theme-tokens";
@@ -43,18 +44,38 @@ export const selectionCodeSurface = { dataSet: { bccode: true } } as unknown as 
  */
 export const selectionCodeText = { dataSet: { bccode: true } } as unknown as TextProps;
 
+/** Marks a renderer root with its owning agent ID so actions target that agent's composer. */
+export function agentSurfaceProps(agentId: string): ViewProps {
+  return Platform.OS === "web"
+    ? ({ dataSet: { bcagent: agentId } } as unknown as ViewProps)
+    : {};
+}
+
 const SURFACE_SELECTOR = "[data-bcselection]";
 const CODE_SELECTOR = "[data-bccode]";
+const AGENT_SELECTOR = "[data-bcagent]";
 /** The host composer input carries `dataSet={{ composerInput: "" }}`. */
 const COMPOSER_SELECTOR = "[data-composer-input]";
 
 const GAP = 8;
 const RESET_LABEL_MS = 1400;
 
+let activeClient: PluginClientContext | null = null;
+
+/** Registers the Paseo client context so "Add to chat" can use `client.composers({ agentId })`. */
+export function installSelectionActions(client: PluginClientContext): () => void {
+  activeClient = client;
+  return () => {
+    if (activeClient === client) activeClient = null;
+  };
+}
+
 interface Snapshot {
   text: string;
   isCode: boolean;
   rect: DOMRect;
+  anchor: HTMLElement;
+  agentId: string | null;
 }
 
 function elementOf(node: Node | null): HTMLElement | null {
@@ -84,7 +105,8 @@ function readSelection(): Snapshot | null {
   if (!rect || (rect.width === 0 && rect.height === 0)) return null;
 
   const isCode = Boolean(elementOf(range.commonAncestorContainer)?.closest(CODE_SELECTOR));
-  return { text, isCode, rect };
+  const agentId = anchor.closest(AGENT_SELECTOR)?.getAttribute("data-bcagent") || null;
+  return { text, isCode, rect, anchor: anchor as HTMLElement, agentId };
 }
 
 /** Markdown the composer can carry: a fence for code, a blockquote for prose. */
@@ -98,36 +120,71 @@ function quote(snapshot: Snapshot): string {
   );
 }
 
-function composerInput(): HTMLTextAreaElement | HTMLInputElement | null {
-  const marked = document.querySelector(COMPOSER_SELECTOR);
+function unwrapComposerInput(marked: Element | null): HTMLTextAreaElement | HTMLInputElement | null {
   if (!marked) return null;
   if (marked instanceof HTMLTextAreaElement || marked instanceof HTMLInputElement) return marked;
   return marked.querySelector("textarea, input");
 }
 
 /**
- * Writes the snippet into the composer at the caret and reports whether it
- * landed.
- *
- * `insertText` is the first choice because it goes through the browser's own
- * editing path: the composer is an uncontrolled input that publishes its value
- * through React's change handler, and a real edit is what that handler listens
- * for. Assigning `.value` moves the pixels only, so the draft the host would
- * send stays behind — hence the native setter plus a bubbling `input` event as
- * the fallback, and a value check before either path claims success.
+ * Finds the composer belonging to `anchor`'s pane/tab by walking ancestors
+ * until a single composer is found. Returns null when multiple composers sit at
+ * the same ancestor level so we never silently insert into another agent's tab.
  */
-function insertIntoComposer(snippet: string): boolean {
-  const input = composerInput();
+export function findScopedComposer(
+  anchor: HTMLElement | null,
+): HTMLTextAreaElement | HTMLInputElement | null {
+  let node: HTMLElement | null = anchor;
+  while (node) {
+    const matches = node.querySelectorAll(COMPOSER_SELECTOR);
+    if (matches.length === 1) return unwrapComposerInput(matches[0] ?? null);
+    if (matches.length > 1) return null;
+    node = node.parentElement;
+  }
+  const all = document.querySelectorAll(COMPOSER_SELECTOR);
+  return all.length === 1 ? unwrapComposerInput(all[0] ?? null) : null;
+}
+
+function leadingBlankLine(head: string): string {
+  // A quote needs a blank line above it or the previous paragraph absorbs it.
+  return head.length === 0 || head.endsWith("\n\n") ? "" : head.endsWith("\n") ? "\n" : "\n\n";
+}
+
+/**
+ * Inserts a quoted snippet into the owning agent's composer.
+ *
+ * Prefers Paseo's official `client.composers({ agentId })` API so multi-tab
+ * and split-pane layouts always target the exact agent that owns the selected
+ * message. Falls back to a pane-scoped DOM search on older hosts.
+ */
+export function insertQuotedIntoComposer(
+  snippet: string,
+  target: { agentId: string | null; anchor: HTMLElement | null },
+  client: PluginClientContext | null = activeClient,
+): boolean {
+  if (target.agentId && client && typeof client.composers === "function") {
+    try {
+      const composers = client.composers({ agentId: target.agentId });
+      const composer = composers[0];
+      if (composer) {
+        const lead = leadingBlankLine(composer.prompt);
+        composer.insertText(lead + snippet);
+        void composer.focus().catch(() => {});
+        return true;
+      }
+    } catch {
+      // Fall back to scoped DOM lookup below.
+    }
+  }
+
+  const input = findScopedComposer(target.anchor);
   if (!input) return false;
 
   const before = input.value;
   const start = input.selectionStart ?? before.length;
   const end = input.selectionEnd ?? start;
   const head = before.slice(0, start);
-  // A quote needs a blank line above it or the previous paragraph absorbs it.
-  const lead =
-    head.length === 0 || head.endsWith("\n\n") ? "" : head.endsWith("\n") ? "\n" : "\n\n";
-  const insert = lead + snippet;
+  const insert = leadingBlankLine(head) + snippet;
   const next = head + insert + before.slice(end);
   const caret = head.length + insert.length;
 
@@ -260,7 +317,7 @@ function createBar(): Bar {
   const addButton = makeButton("Add to chat", (button) => {
     const snapshot = readSelection();
     if (!snapshot) return;
-    if (insertIntoComposer(quote(snapshot))) {
+    if (insertQuotedIntoComposer(quote(snapshot), snapshot)) {
       flash(button, "Added");
       return;
     }

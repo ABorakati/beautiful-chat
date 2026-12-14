@@ -192,7 +192,13 @@ function createHarness({
           {},
           {
             get: (_, key) => {
-              if (key === "surfaceProps" || key === "glowing" || key === "pathContextProps" || key === "promptRowAnchor") {
+              if (
+                key === "surfaceProps" ||
+                key === "glowing" ||
+                key === "pathContextProps" ||
+                key === "agentSurfaceProps" ||
+                key === "promptRowAnchor"
+              ) {
                 return () => ({});
               }
               if (key === "hostFontEscape" || key === "frosted" || key === "selectionSurface") {

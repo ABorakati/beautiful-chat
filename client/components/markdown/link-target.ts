@@ -21,6 +21,23 @@ export type MarkdownLinkTarget =
   | { kind: "file"; path: string }
   | { kind: "unsafe" };
 
+/**
+ * Decodes valid UTF-8 percent-encoded sequences (such as `%20` for spaces) in
+ * a local file path while keeping stray literal `%` characters (e.g. `100%.md`)
+ * intact and refusing decoded control characters.
+ */
+export function decodeLocalPath(path: string): string {
+  if (!path.includes("%")) return path;
+  return path.replace(/(?:%[0-9A-Fa-f]{2})+/g, (seq) => {
+    try {
+      const decoded = decodeURIComponent(seq);
+      return CONTROL_CHARS.test(decoded) ? seq : decoded;
+    } catch {
+      return seq;
+    }
+  });
+}
+
 /** True for the external schemes a plugin link is allowed to open. */
 export function isExternalLink(href: string): boolean {
   const trimmed = href.trim();
@@ -81,7 +98,7 @@ export function classifyMarkdownLink(href: string): MarkdownLinkTarget {
   // Windows drive paths (`C:\foo` or `C:/foo`) start with `<letter>:` and must
   // be recognised before rejecting generic URI schemes.
   if (WINDOWS_DRIVE_PATH.test(trimmed) || WINDOWS_UNC_PATH.test(trimmed)) {
-    return { kind: "file", path: trimmed };
+    return { kind: "file", path: decodeLocalPath(trimmed) };
   }
 
   // Reject all other URI schemes (`javascript:`, `data:`, `vbscript:`, `blob:`,
@@ -105,7 +122,7 @@ export function classifyMarkdownLink(href: string): MarkdownLinkTarget {
     trimmed.includes("\\") ||
     BARE_FILENAME_WITH_EXT.test(trimmed)
   ) {
-    return { kind: "file", path: trimmed };
+    return { kind: "file", path: decodeLocalPath(trimmed) };
   }
 
   return { kind: "unsafe" };

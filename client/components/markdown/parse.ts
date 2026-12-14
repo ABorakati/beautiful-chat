@@ -742,10 +742,21 @@ function matchBracket(src: string, start: number, open: string, close: string): 
 
 function cleanHref(raw: string): string {
   let href = raw.trim();
-  // A link title follows the target after whitespace: `(url "title")`.
-  const space = href.search(/\s/);
-  if (space > -1) href = href.slice(0, space);
-  if (href.startsWith("<") && href.endsWith(">")) href = href.slice(1, -1);
+  // Angle-bracket destinations (`<Docs/Art/Weapon Effects.md>`) allow spaces
+  // and may be followed by an optional link title.
+  if (href.startsWith("<")) {
+    const close = href.indexOf(">");
+    if (close > 0) return href.slice(1, close);
+  }
+  // A link title follows the target after whitespace and is delimited by
+  // quotes or parentheses: `(url "title")`, `(url 'title')`, `(url (title))`.
+  // Leave unquoted spaces inside local file paths intact.
+  const titleMatch = /^(.*?)\s+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\))$/.exec(
+    href,
+  );
+  if (titleMatch !== null) {
+    href = (titleMatch[1] ?? "").trim();
+  }
   return href;
 }
 

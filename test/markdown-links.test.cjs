@@ -215,6 +215,78 @@ test("classifyMarkdownLink & normalizeFileUrl: local paths and file:// URLs", ()
   });
   assert.equal(normalizeFileUrl("file:///tmp/%ZZ"), null);
   assert.equal(normalizeFileUrl("file:///"), null);
+
+  // Issue #48: percent-encoded spaces and UTF-8 sequences in non-file:// paths
+  assert.deepEqual(classifyMarkdownLink("Docs/Art/Weapon%20Effects.md"), {
+    kind: "file",
+    path: "Docs/Art/Weapon Effects.md",
+  });
+  assert.deepEqual(classifyMarkdownLink("Docs/Art/Weapon%20Effects.md#L10-L20"), {
+    kind: "file",
+    path: "Docs/Art/Weapon Effects.md#L10-L20",
+  });
+  assert.deepEqual(classifyMarkdownLink("C:\\My%20Docs\\Weapon%20Effects.md"), {
+    kind: "file",
+    path: "C:\\My Docs\\Weapon Effects.md",
+  });
+  assert.deepEqual(classifyMarkdownLink("docs/caf%C3%A9.md"), {
+    kind: "file",
+    path: "docs/café.md",
+  });
+  // Stray literal % stays intact; control characters are not decoded.
+  assert.deepEqual(classifyMarkdownLink("docs/100%.md"), {
+    kind: "file",
+    path: "docs/100%.md",
+  });
+  assert.deepEqual(classifyMarkdownLink("docs/bad%00.md"), {
+    kind: "file",
+    path: "docs/bad%00.md",
+  });
+});
+
+test("MarkdownView: percent-encoded and literal spaces in file links and titles (#48)", () => {
+  const cases = [
+    ["[Weapon Effects](Docs/Art/Weapon%20Effects.md)", "Docs/Art/Weapon Effects.md"],
+    ["[Weapon Effects](<Docs/Art/Weapon Effects.md>)", "Docs/Art/Weapon Effects.md"],
+    ["[Weapon Effects](<Docs/Art/Weapon Effects.md> \"Art spec\")", "Docs/Art/Weapon Effects.md"],
+    ["[Weapon Effects](Docs/Art/Weapon Effects.md)", "Docs/Art/Weapon Effects.md"],
+    ["[Weapon Effects](Docs/Art/Weapon Effects.md \"Art spec\")", "Docs/Art/Weapon Effects.md"],
+  ];
+  for (const [md, expectedPath] of cases) {
+    const h = renderMarkdown(md, { platform: "web", cwd: "/repo", menuAvailable: true });
+    const link = h.findAll(h.tree, (n) => n.type === "Text" && n.props?.accessibilityRole === "link")[0];
+    assert.ok(link, `link rendered for ${md}`);
+    assert.equal(link.props.dataSet?.bcpath, expectedPath);
+    link.props.onPress({ preventDefault: () => {} });
+    assert.equal(h.menuCalls[0]?.path, expectedPath);
+  }
+
+  // External links with quoted titles still strip their title cleanly.
+  const ext = renderMarkdown('[Docs](https://example.com/docs "Documentation")', { platform: "web" });
+  const extLink = ext.findAll(ext.tree, (n) => n.type === "Text" && n.props?.accessibilityRole === "link")[0];
+  assert.equal(extLink.props.href, "https://example.com/docs");
+});
+
+test("resolveImageSource: percent-decodes non-file:// local image paths (#48)", () => {
+  const { resolveImageSource } = loadTs("client/components/markdown/markdown-image.tsx", {
+    react: { useCallback: (fn) => fn, useEffect: () => {}, useState: (v) => [v, () => {}] },
+    "react-native": { Image: { getSize: () => {} } },
+    "@getpaseo/plugin/client": { useRpc: () => async () => ({}) },
+    "../../../shared/file-rpc": { revealPathRpc: {} },
+    "../../image-file": {
+      isImagePath: (p) => /\.(?:png|jpe?g|webp|gif|svg)$/i.test(p),
+      useImageFile: () => null,
+    },
+    "../image-preview": { ImagePreview: "ImagePreview" },
+  });
+  assert.deepEqual(resolveImageSource("Docs/Art/Weapon%20Shot.png"), {
+    kind: "file",
+    path: "Docs/Art/Weapon Shot.png",
+  });
+  assert.deepEqual(resolveImageSource("Docs/Art/100%.png"), {
+    kind: "file",
+    path: "Docs/Art/100%.png",
+  });
 });
 
 test("classifyMarkdownLink: strictly rejects unsafe schemes and non-path targets", () => {
