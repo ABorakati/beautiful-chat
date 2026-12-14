@@ -42,6 +42,24 @@ function launch(
 }
 
 /**
+ * True on Linux hosts without an active X11 or Wayland session, where
+ * `xdg-open` cannot open a desktop app or file manager and would either fail
+ * with ENOENT or hang until timeout.
+ */
+export function isHeadlessLinux(
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  if (platform !== "linux") return false;
+  const display = typeof env.DISPLAY === "string" ? env.DISPLAY.trim() : "";
+  const wayland = typeof env.WAYLAND_DISPLAY === "string" ? env.WAYLAND_DISPLAY.trim() : "";
+  return display.length === 0 && wayland.length === 0;
+}
+
+const HEADLESS_LINUX_ERROR =
+  "No graphical desktop session on the Paseo daemon host (DISPLAY/WAYLAND_DISPLAY not set).";
+
+/**
  * Reveals a path with the platform shell.
  * macOS always uses -R so Reveal cannot launch an app bundle.
  * Other Unix platforms open the target's parent directory.
@@ -51,11 +69,14 @@ export function revealWithShell(target: string): Promise<"started" | "completed"
     return launch("explorer.exe", [`/select,"${target}"`], true);
   }
   if (process.platform === "darwin") return launch("open", ["-R", target]);
+  if (isHeadlessLinux()) return Promise.reject(new Error(HEADLESS_LINUX_ERROR));
   return launch("xdg-open", [dirname(target)]);
 }
 
 /** Opens a path with its default app. */
 export function openWithShell(target: string): Promise<"started" | "completed"> {
   if (process.platform === "win32") return launch("explorer.exe", [`"${target}"`], true);
-  return launch(process.platform === "darwin" ? "open" : "xdg-open", [target]);
+  if (process.platform === "darwin") return launch("open", [target]);
+  if (isHeadlessLinux()) return Promise.reject(new Error(HEADLESS_LINUX_ERROR));
+  return launch("xdg-open", [target]);
 }

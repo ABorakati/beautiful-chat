@@ -16,6 +16,7 @@ import { pathContextProps } from "./components/path-link-menu";
 import { promptRowAnchor } from "./components/prompt-anchor";
 import { surfaceProps } from "./components/view-props";
 import { agentSurfaceProps, useSelectionActions } from "./components/selection-actions";
+import { openInWorkspaceFilePanel, useOptionalToast } from "./components/workspace-file-open";
 import { usePointerGlow } from "./components/glow";
 import { useFrostedGlass } from "./components/frosted";
 import type { TurnUsage } from "./components/user-message";
@@ -68,7 +69,9 @@ export function LiveToolCallRenderer({
   timestamp,
 }: PluginTimelineItemProps<LiveToolCallPayload>) {
   const revealPath = useRpc(revealPathRpc);
+  const toast = useOptionalToast();
   const cwd = useAgent(agentId, (agent) => agent.cwd);
+  const workspaceId = useAgent(agentId, (agent) => agent.workspaceId);
   const preferences = useEnhancerPreferences();
   const tokens = useThemeTokens(theme.colors, preferences);
   useSelectionActions(tokens, preferences.selectionActions);
@@ -98,13 +101,22 @@ export function LiveToolCallRenderer({
   const isExpanded =
     displayData.tool === "advisor" || toolCardStartsExpanded(displayData, preferences);
 
-  // The daemon side owns the shell, so revealing a file is one RPC. A path the
-  // daemon cannot stat answers with an error the press simply ignores.
+  // Prefer Paseo's in-app file viewer (`paseo/file` on Paseo >=0.19) so remote,
+  // mobile, and headless-daemon clients view files locally. Fall back to the
+  // daemon shell reveal on older hosts and surface any failure via toast.
   const handleRevealPath = useCallback(
     (path: string) => {
-      void revealPath({ cwd: cwd ?? "", path }).catch(() => {});
+      if (openInWorkspaceFilePanel(workspaceId, path, cwd)) return;
+      void revealPath({ cwd: cwd ?? "", path, agentId })
+        .then((result) => {
+          if (result?.error) toast?.error(`Could not open ${path}: ${result.error}`);
+        })
+        .catch((error: unknown) => {
+          const message = error instanceof Error ? error.message : String(error);
+          toast?.error(`Could not open ${path}: ${message}`);
+        });
     },
-    [cwd, revealPath],
+    [agentId, cwd, revealPath, toast, workspaceId],
   );
 
   // Only a read or write of an image asks the daemon for bytes; the hook
@@ -144,7 +156,7 @@ export function LiveToolCallRenderer({
   }
 
   return (
-    <View {...surfaceProps(hostFontEscape, pathContextProps(agentId, cwd) ?? {})}>
+    <View {...surfaceProps(hostFontEscape, pathContextProps(agentId, cwd, workspaceId) ?? {})}>
       <ToolCallout
         data={displayData}
         tokens={tokens}
@@ -306,16 +318,27 @@ export function LiveAssistantRenderer({
   useFrostedGlass(preferences.frostedGlass);
   // A markdown image with a relative path resolves against the agent's cwd.
   const cwd = useAgent(agentId, (agent) => agent.cwd);
+  const workspaceId = useAgent(agentId, (agent) => agent.workspaceId);
 
-  // A path the reply mentions shows in the daemon machine's file manager, the
-  // same safe action a tool card's file name takes. Opening it goes through
-  // the path menu, which asks first.
+  // Prefer Paseo's in-app file viewer (`paseo/file` on Paseo >=0.19) so remote,
+  // mobile, and headless-daemon clients view files locally instead of opening
+  // on the daemon machine. Fall back to daemon reveal on older hosts with toast
+  // error reporting.
   const revealPath = useRpc(revealPathRpc);
+  const toast = useOptionalToast();
   const revealFile = useCallback(
     (path: string) => {
-      void revealPath({ cwd: cwd ?? "", path, agentId }).catch(() => {});
+      if (openInWorkspaceFilePanel(workspaceId, path, cwd)) return;
+      void revealPath({ cwd: cwd ?? "", path, agentId })
+        .then((result) => {
+          if (result?.error) toast?.error(`Could not open ${path}: ${result.error}`);
+        })
+        .catch((error: unknown) => {
+          const message = error instanceof Error ? error.message : String(error);
+          toast?.error(`Could not open ${path}: ${message}`);
+        });
     },
-    [agentId, cwd, revealPath],
+    [agentId, cwd, revealPath, toast, workspaceId],
   );
 
 
@@ -332,7 +355,7 @@ export function LiveAssistantRenderer({
   const envelope = useMemo(() => parseSystemEnvelope(item.data.text), [item.data.text]);
 
   return (
-    <View {...surfaceProps(hostFontEscape, pathContextProps(agentId, cwd) ?? {})}>
+    <View {...surfaceProps(hostFontEscape, pathContextProps(agentId, cwd, workspaceId) ?? {})}>
       {envelope ? (
         <SystemCard envelope={envelope} tokens={tokens} />
       ) : (

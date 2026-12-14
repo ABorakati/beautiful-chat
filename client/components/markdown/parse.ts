@@ -74,13 +74,13 @@ const ESCAPABLE_RE = /[!-\/:-@\[-`{-~]/;
 // Sticky, so a candidate is tested in place instead of slicing the line.
 const URL_RE = /(?:https?:\/\/|www\.)[^\s<>()[\]]+/y;
 
-// A path candidate: a Windows drive, a home prefix, a rooted slash, or a
-// relative run of segments, followed by a body that excludes the characters
-// prose wraps paths in — half- and full-width both, so a CJK sentence stops
-// the token where it starts. Validation is `isFilePathToken`'s job; this only
-// carves the candidate out of the line.
+// A path candidate: a Windows drive, UNC share, home prefix, rooted slash, or a
+// relative run of POSIX/Windows segments, followed by a body that excludes the
+// characters prose wraps paths in — half- and full-width both, so a CJK sentence
+// stops the token where it starts. Validation is `isFilePathToken`'s job; this
+// only carves the candidate out of the line.
 const PATH_TOKEN_RE =
-  /(?:[A-Za-z]:[\\/]|~\/|(?:[\w.@-]+\/)+|\/)[^\s<>()[\]{}"'`|*?,;，。；：！？（）【】]*/y;
+  /(?:[A-Za-z]:[\\/]|\\\\[^\s\\]+[\\/]|~[\\/]|(?:[\w.@-]+[\\/])+|\/)[^\s<>()[\]{}"'`|*?,;，。；：！？（）【】]*/y;
 
 /** Emphasis inside emphasis is rare and cheap to bound; deeper text stays flat. */
 const MAX_INLINE_DEPTH = 4;
@@ -672,7 +672,7 @@ function parseInline(src: string, depth = 0, marks = true): MdInline[] {
     // A local path only ever starts at a break: after a space, punctuation or
     // the string's own edge. Mid-word slashes — "and/or" — never trigger.
     if (
-      (ch === "/" || ch === "~" || WORD_RE.test(ch)) &&
+      (ch === "/" || ch === "~" || ch === "." || (ch === "\\" && src[index + 1] === "\\") || WORD_RE.test(ch)) &&
       (!isWordChar(src[index - 1] ?? "") || WIDE_BREAK_RE.test(src[index - 1] ?? ""))
     ) {
       PATH_TOKEN_RE.lastIndex = index;
@@ -768,29 +768,92 @@ function unescapeMarkdown(raw: string): string {
   return raw.replace(/\\([\\\]\)])/g, "$1");
 }
 
+const EXTENSIONLESS_FILENAMES = new Set([
+  "makefile",
+  "gnumakefile",
+  "dockerfile",
+  "containerfile",
+  "justfile",
+  "procfile",
+  "vagrantfile",
+  "gemfile",
+  "rakefile",
+  "brewfile",
+  "podfile",
+  "cartfile",
+  "cmakelists.txt",
+  "license",
+  "readme",
+  "changelog",
+  "contributing",
+  "codeowners",
+  "authors",
+  ".gitignore",
+  ".gitattributes",
+  ".editorconfig",
+  ".npmrc",
+  ".nvmrc",
+  ".env",
+  ".env.local",
+  ".env.example",
+  ".prettierrc",
+  ".eslintrc",
+  ".dockerignore",
+]);
+
+/** Curated extensions allowed for bare root filenames inside inline code spans. */
+const BARE_FILE_EXTENSIONS = new Set([
+  "ts", "tsx", "js", "jsx", "cjs", "mjs", "json", "jsonl", "md", "mdx", "txt",
+  "yaml", "yml", "toml", "ini", "cfg", "conf", "env", "py", "rs", "go", "rb",
+  "java", "kt", "swift", "c", "h", "cc", "cpp", "hpp", "cs", "php", "sh",
+  "bash", "zsh", "ps1", "bat", "cmd", "sql", "html", "htm", "css", "scss",
+  "less", "xml", "svg", "png", "jpg", "jpeg", "gif", "webp", "pdf", "csv",
+  "tsv", "lock", "diff", "patch", "vue", "svelte", "astro", "prisma", "graphql",
+  "gql", "proto", "tf", "tfvars", "nix", "lua", "zig", "ex", "exs", "erl",
+  "hs", "ml", "r", "rmd", "tex", "bib", "docx", "xlsx", "pptx",
+]);
+
+const LINE_SELECTOR_SUFFIX_RE = /(?::\d+(?::\d+)?(?:-\d+(?::\d+)?)?|#L\d+(?:-L?\d+)?)$/;
+
 /**
- * Whether a token reads as a local path a daemon could resolve, and the
- * cleaned path when it does.
+ * Whether a token reads as a local path a daemon or workspace could resolve,
+ * and the cleaned path when it does.
  *
- * The bar is deliberately high: an absolute shape (drive, home, or a leading
- * slash) is accepted on its own, but a relative token must also end in a file
- * extension, so "and/or" and a date like "2024/01" stay prose. Trailing
- * sentence punctuation is not part of the path; a `:55` line selector is,
- * and the daemon strips it when it resolves.
+ * The bar is deliberately high: an absolute shape (drive, UNC, home, or a
+ * leading slash) is accepted on its own, while a relative token must end in a
+ * file extension or a known extensionless filename (like `Dockerfile`), so
+ * "and/or" and dates like "2024/01" stay prose. Trailing sentence punctuation
+ * is stripped; `:55`, `:10-20`, and `#L10-L20` line selectors are preserved.
+ * Pass `{ allowBare: true }` for inline code spans so root-level files like
+ * `` `package.json` `` or `` `Makefile` `` become clickable too.
  */
-export function isFilePathToken(raw: string): string | null {
+export function isFilePathToken(raw: string, options?: { allowBare?: boolean }): string | null {
   const token = raw.trim().replace(/[.,;:!?'"]+$/, "");
   if (token.length < 3) return null;
   if (token.includes("://")) return null;
   if (/[<>()[\]{}"'`|*?,;，。；：！？（）【】\s]/.test(token)) return null;
 
-  const windows = /^[A-Za-z]:[\\/]/.test(token);
+  const windows = /^[A-Za-z]:[\\/]/.test(token) || /^\\\\[^\\]+[\\/][^\\/]+/.test(token);
   const rooted = token.startsWith("/") || token.startsWith("~/") || token.startsWith("~\\");
-  const rest = windows ? token.slice(2) : token;
-  if (!/[\\/]/.test(rest)) return null;
-  // The extension check ignores a trailing `:55` or `:55:3` line selector.
-  const bare = token.replace(/:\d+(?::\d+)?$/, "");
-  if (!windows && !rooted && !/\.[A-Za-z0-9]{1,8}$/.test(bare)) return null;
+  const bare = token.replace(LINE_SELECTOR_SUFFIX_RE, "");
+  if (!bare) return null;
+
+  const rest = /^[A-Za-z]:[\\/]/.test(bare) ? bare.slice(2) : bare;
+  const hasSlash = /[\\/]/.test(rest);
+  const baseName = bare.split(/[\\/]/).pop()?.toLowerCase() ?? "";
+
+  if (!hasSlash) {
+    if (!options?.allowBare) return null;
+    if (EXTENSIONLESS_FILENAMES.has(baseName)) return token;
+    const dot = baseName.lastIndexOf(".");
+    if (dot <= 0) return null;
+    const ext = baseName.slice(dot + 1);
+    return BARE_FILE_EXTENSIONS.has(ext) ? token : null;
+  }
+
+  if (windows || rooted) return token;
+  if (EXTENSIONLESS_FILENAMES.has(baseName)) return token;
+  if (!/\.[A-Za-z0-9]{1,10}$/.test(bare)) return null;
   return token;
 }
 

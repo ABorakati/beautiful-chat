@@ -696,11 +696,19 @@ export function buildToolCalloutData(data: ToolCallPayload): ToolCalloutData {
   const output = detail.output ?? detail.result ?? detail.content ?? "";
 
   // Universal path extraction across OMP, Paseo, Claude, and Codex formats
+  const firstFilePath = (list: unknown): string | undefined =>
+    Array.isArray(list) ? list.find((entry): entry is string => typeof entry === "string" && entry.length > 0) : undefined;
   const filePath: string | undefined =
     (typeof detail.filePath === "string" ? detail.filePath : undefined) ||
+    (typeof detail.file_path === "string" ? detail.file_path : undefined) ||
     (typeof input.path === "string" ? input.path : undefined) ||
     (typeof input.filePath === "string" ? input.filePath : undefined) ||
-    (typeof detail.path === "string" ? detail.path : undefined);
+    (typeof input.file_path === "string" ? input.file_path : undefined) ||
+    (typeof input.target_file === "string" ? input.target_file : undefined) ||
+    (typeof input.filepath === "string" ? input.filepath : undefined) ||
+    (typeof detail.path === "string" ? detail.path : undefined) ||
+    firstFilePath(detail.filePaths) ||
+    firstFilePath(input.filePaths);
 
   // Universal command extraction
   const command: string | undefined =

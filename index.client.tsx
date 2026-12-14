@@ -9,6 +9,7 @@ import { installHostNoticeStyle } from "./client/components/host-notice";
 import { installChatFind } from "./client/components/chat-find";
 import { installPathLinkMenu } from "./client/components/path-link-menu";
 import { installSelectionActions } from "./client/components/selection-actions";
+import { installWorkspaceFileClient } from "./client/components/workspace-file-open";
 import { extractPromptImages } from "./client/prompt-images";
 import { parseMarkdown } from "./client/components/markdown/parse";
 import {
@@ -65,6 +66,8 @@ export default function contribute(client: PluginClientContext) {
   const removePathLinkMenu = installPathLinkMenu(client);
   // Let "Add to chat" target the owning agent's composer via Paseo's SDK.
   const removeSelectionActions = installSelectionActions(client);
+  // Let file clicks open in Paseo's in-app file viewer on Paseo >=0.19.
+  const removeWorkspaceFileClient = installWorkspaceFileClient(client);
 
   // Configuration lives in the host Settings area. The plugin has no showcase
   // surface, panels, or Command Center item.
@@ -420,6 +423,7 @@ export default function contribute(client: PluginClientContext) {
     removeChatFind();
     removePathLinkMenu();
     removeSelectionActions();
+    removeWorkspaceFileClient();
     removeToolTransformer();
     removeToolRenderer();
     stopSupersededReasoningWatch();

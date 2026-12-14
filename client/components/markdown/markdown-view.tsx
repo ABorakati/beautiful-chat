@@ -624,16 +624,16 @@ function renderInline(
       case "text":
         return span.text;
       case "codeSpan": {
-        // The host draws an inline-code path as a link too, so a path the
-        // author wrapped in backticks keeps the same affordance here.
-        const codePath = onRevealFile ? isFilePathToken(span.text) : null;
+        // The host draws an inline-code path as a link too, so a path or root
+        // filename the author wrapped in backticks keeps the same affordance.
+        const codePath = onRevealFile ? isFilePathToken(span.text, { allowBare: true }) : null;
         if (codePath !== null) {
           return (
             <Text
               key={key}
               selectable
               accessibilityRole="link"
-              accessibilityLabel={`Show ${codePath} in the file manager`}
+              accessibilityLabel={`Open ${codePath}`}
               onPress={() => onRevealFile?.(codePath)}
               style={[styles.codeSpan, styles.link]}
               {...pathMarkProps(codePath)}
@@ -655,7 +655,7 @@ function renderInline(
             key={key}
             selectable
             accessibilityRole="link"
-            accessibilityLabel={`Show ${span.path} in the file manager`}
+            accessibilityLabel={`Open ${span.path}`}
             onPress={() => onRevealFile(span.path)}
             style={styles.link}
             {...pathMarkProps(span.path)}

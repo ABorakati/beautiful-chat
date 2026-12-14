@@ -6,6 +6,12 @@ import { getEnhancerPreferences, updateEnhancerPreferences } from "../preference
 import { isSafeOpenPath, normalizeOpenPath, requiresOpenConfirmation } from "../../shared/path-open-policy";
 import { normalizeFileUrl } from "./markdown/link-target";
 import { radius } from "./theme-tokens";
+import {
+  canOpenInWorkspaceFilePanel,
+  openInWorkspaceFilePanel,
+  revealInWorkspaceFilesPanel,
+  toWorkspaceRelativePath,
+} from "./workspace-file-open";
 
 const GAP = 8;
 const ABSOLUTE_PATH = /^(?:[a-zA-Z]:[\\/]|[\\/])/;
@@ -94,16 +100,27 @@ export function pathTargetProps(text: string): TextProps | null {
     : null;
 }
 
-/** Attach the agent folder to path targets inside this renderer. */
-export function pathContextProps(agentId: string, cwd: string | null | undefined): ViewProps | null {
+/** Attach the agent folder and workspace id to path targets inside this renderer. */
+export function pathContextProps(
+  agentId: string,
+  cwd: string | null | undefined,
+  workspaceId?: string | null,
+): ViewProps | null {
   return Platform.OS === "web"
-    ? ({ dataSet: { bcagent: agentId, bccwd: cwd ?? "" } } as unknown as ViewProps)
+    ? ({
+        dataSet: {
+          bcagent: agentId,
+          bccwd: cwd ?? "",
+          ...(workspaceId ? { bcworkspace: workspaceId } : {}),
+        },
+      } as unknown as ViewProps)
     : null;
 }
 
 interface PathContext {
   cwd: string;
   agentId?: string;
+  workspaceId?: string;
 }
 
 /** Leave host routes to the host. Unix paths need a plugin marker or file URL. */
@@ -321,6 +338,21 @@ export function installPathLinkMenu(client: PluginClientContext): () => void {
 
     menu.replaceChildren();
     menu.style.display = "flex";
+    const canOpenInApp = Boolean(context.workspaceId && canOpenInWorkspaceFilePanel(client));
+    if (canOpenInApp && (ABSOLUTE_PATH.test(path) || context.cwd)) {
+      addItem("Open in Paseo", () => {
+        if (!openInWorkspaceFilePanel(context.workspaceId, path, context.cwd, client)) {
+          showError(`Could not open ${path} in Paseo.`);
+        }
+      });
+      if (toWorkspaceRelativePath(path, context.cwd)) {
+        addItem("Reveal in Explorer", () => {
+          if (!revealInWorkspaceFilesPanel(context.workspaceId, path, context.cwd, client)) {
+            showError(`Could not reveal ${path} in Explorer.`);
+          }
+        });
+      }
+    }
     if (selected) addItem("Copy Selection", () => void copyText(selected));
     addItem("Copy Path", () => void copyText(path));
     // Without an agent folder, relative paths remain copy-only.
@@ -357,6 +389,7 @@ export function installPathLinkMenu(client: PluginClientContext): () => void {
     const context: PathContext = {
       cwd: surface?.getAttribute("data-bccwd") ?? request.cwd ?? "",
       agentId: surface?.getAttribute("data-bcagent") ?? undefined,
+      workspaceId: surface?.getAttribute("data-bcworkspace") || undefined,
     };
     let x = request.x;
     let y = request.y;
@@ -390,6 +423,7 @@ export function installPathLinkMenu(client: PluginClientContext): () => void {
     const context: PathContext = {
       cwd: surface?.getAttribute("data-bccwd") ?? "",
       agentId: surface?.getAttribute("data-bcagent") ?? undefined,
+      workspaceId: surface?.getAttribute("data-bcworkspace") || undefined,
     };
 
     event.preventDefault();
