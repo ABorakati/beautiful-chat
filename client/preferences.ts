@@ -89,12 +89,6 @@ export interface EnhancerPreferences {
   uiFont: UiFontPreference;
   /** A CSS font-family, read only when `uiFont` is `custom`. */
   customUiFont: string;
-  /**
-   * An https stylesheet that declares web fonts (Google Fonts, Bunny Fonts,
-   * a self-hosted CSS file). Its families can then be named in the custom
-   * interface or code font. Web and desktop only.
-   */
-  customFontUrl: string;
   codeFont: CodeFontPreference;
   /** A CSS font-family, read only when `codeFont` is `custom`. */
   customCodeFont: string;
@@ -174,7 +168,6 @@ export const DEFAULT_PREFERENCES: Readonly<EnhancerPreferences> = {
   accent: "host",
   uiFont: "inter",
   customUiFont: "",
-  customFontUrl: "",
   codeFont: "code",
   customCodeFont: "",
   textScale: 1,

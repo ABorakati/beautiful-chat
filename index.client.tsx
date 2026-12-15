@@ -1,11 +1,7 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { z } from "zod";
 import { BeautifulChatSettingsPage } from "./client/settings-page";
-import {
-  applyCustomFontStylesheet,
-  embedFonts,
-  removeCustomFontStylesheet,
-} from "./client/components/embed-fonts";
+import { embedFonts } from "./client/components/embed-fonts";
 import { installFrostedGlass } from "./client/components/frosted";
 import { installShimmer } from "./client/components/shimmer";
 import { installPointerGlow } from "./client/components/glow";
@@ -57,11 +53,6 @@ export default function contribute(client: PluginClientContext) {
   void initializeEnhancerPreferences((contract, input) => client.rpc(contract, input));
   // Install the bundled faces before any surface paints.
   const removeFonts = embedFonts();
-  // The reader's own web font stylesheet follows the saved URL.
-  applyCustomFontStylesheet(getEnhancerPreferences().customFontUrl);
-  const unsubscribeCustomFonts = subscribeEnhancerPreferences(() =>
-    applyCustomFontStylesheet(getEnhancerPreferences().customFontUrl),
-  );
   const removeFrost = installFrostedGlass();
   const removeShimmer = installShimmer();
   const removeGlow = installPointerGlow();
@@ -419,8 +410,6 @@ export default function contribute(client: PluginClientContext) {
     unsubscribePreferences();
     stopObservingHost?.();
     removeFonts();
-    unsubscribeCustomFonts();
-    removeCustomFontStylesheet();
     removeFrost();
     removeShimmer();
     removeGlow();

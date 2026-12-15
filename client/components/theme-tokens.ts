@@ -56,14 +56,13 @@ export function sanitizeFontFamily(value: string): string {
 }
 
 function quoteFamily(family: string): string {
-  const trimmed = family.trim();
+  const trimmed = family.replace(/["']/g, "").trim();
   if (!trimmed) return trimmed;
-  if (/^["']/.test(trimmed)) return trimmed;
   // Generic keywords must stay bare; a quoted `monospace` names a font called "monospace".
   if (/^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-\w+|-apple-system|emoji|math)$/i.test(trimmed)) {
     return trimmed;
   }
-  return `"${trimmed.replace(/"/g, "")}"`;
+  return `"${trimmed}"`;
 }
 
 /**

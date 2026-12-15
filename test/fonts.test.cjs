@@ -68,22 +68,16 @@ test("generic families stay unquoted and custom code fonts get the mono stack", 
   assert.match(code, /^"JetBrains Mono", ui-monospace, .*monospace$/);
 });
 
-test("only well-formed https stylesheets are loaded", () => {
-  const filename = resolve(__dirname, "..", "client/components/embed-fonts.ts");
-  const compiled = ts.transpileModule(readFileSync(filename, "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  }).outputText;
-  const mod = { exports: {} };
-  runInThisContext(`(function(require,module,exports){${compiled}\n})`, { filename })(
-    (id) => (id === "./font-data" ? { EMBEDDED_FONTS: [] } : { fontMono: "m", fontUi: "u" }), mod, mod.exports,
-  );
-  const { customFontStylesheetUrl } = mod.exports;
-  assert.equal(
-    customFontStylesheetUrl(" https://fonts.googleapis.com/css2?family=Inter:wght@400;700 "),
-    "https://fonts.googleapis.com/css2?family=Inter:wght@400;700",
-  );
-  assert.equal(customFontStylesheetUrl("http://example.com/fonts.css"), null);
-  assert.equal(customFontStylesheetUrl("javascript:alert(1)"), null);
-  assert.equal(customFontStylesheetUrl('https://x.test/a.css") ;}'), null);
-  assert.equal(customFontStylesheetUrl("https://"), null);
+test("incomplete and mismatched quotes preserve the web fallback stack", () => {
+  const { withFontFallback } = loadTokens("web");
+  const expected = withFontFallback("IBM Plex Sans", "ui");
+  assert.equal(withFontFallback('"IBM Plex Sans', "ui"), expected);
+  assert.equal(withFontFallback(`'IBM Plex Sans"`, "ui"), expected);
+  assert.match(withFontFallback('"Foo" /*', "ui"), /^"Foo [/]\*", system-ui, /);
+  assert.equal(withFontFallback("'monospace", "mono"), withFontFallback("monospace", "mono"));
+});
+
+test("native drops mismatched quotes and ignores empty families", () => {
+  const { withFontFallback } = loadTokens("ios");
+  assert.equal(withFontFallback(`"", 'Fira Sans", Arial`, "ui"), "Fira Sans");
 });

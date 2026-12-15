@@ -6,6 +6,8 @@ function optional<Schema extends z.ZodType>(schema: Schema) {
   return schema.optional();
 }
 
+export const FONT_FAMILY_MAX_LENGTH = 200;
+
 const boolean = optional(z.boolean());
 /** A custom colour from the picker: `#rrggbb`, stored lower-case. */
 const hex = optional(
@@ -23,15 +25,9 @@ const hex = optional(
 export const preferenceOverridesSchema = z.object({
   accent: optional(z.enum(["host", "jade", "violet", "amber", "rose", "custom"])),
   uiFont: optional(z.enum(["inter", "system", "custom"])),
-  customUiFont: optional(z.string().max(200)),
-  /**
-   * A stylesheet that declares web fonts, such as a Google Fonts css2 link.
-   * Saved as typed so a half-entered URL is not rejected; the client loads it
-   * only once it is a well-formed https URL.
-   */
-  customFontUrl: optional(z.string().max(500)),
+  customUiFont: optional(z.string().max(FONT_FAMILY_MAX_LENGTH)),
   codeFont: optional(z.enum(["code", "plain", "custom"])),
-  customCodeFont: optional(z.string().max(200)),
+  customCodeFont: optional(z.string().max(FONT_FAMILY_MAX_LENGTH)),
   textScale: optional(z.number().transform((value) => Math.min(1.35, Math.max(0.85, value)))),
   frostedGlass: boolean,
   hostFonts: boolean,
