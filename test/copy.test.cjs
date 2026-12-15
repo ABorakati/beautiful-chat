@@ -28,6 +28,7 @@ function harness(file, name, copyText, platform = "ios", scale = 1) {
     copyText(text) { calls.push(text); return copyText(text); },
     useToast: () => ({ show: (message, options) => toasts.push({ message, ...options }), error: message => toasts.push({ message, variant: "error" }) }),
     Modal: Object.assign(props => ({ type: "Modal", props }), { Content: "Modal.Content" }), TextInput: "SDK.TextInput",
+    ScrollView: "SDK.ScrollView",
   };
   const cache = new Map();
   function load(path) {
@@ -40,9 +41,12 @@ function harness(file, name, copyText, platform = "ios", scale = 1) {
     const localRequire = id => {
       if (id === "react") return react;
       if (id === "react/jsx-runtime") return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }), Fragment: "Fragment" };
-      if (id === "react-native") return { View: "View", Text: "Text", ScrollView: "ScrollView", Pressable: "Pressable", Image: "Image", Platform: { OS: platform }, StyleSheet: { create: x => x } };
+      if (id === "react-native") return {
+        View: "View", Text: "Text", ScrollView: "ScrollView", Pressable: "Pressable", Image: "Image",
+        Platform: { OS: platform, Version: 35 }, useWindowDimensions: () => ({ fontScale: 1 }), StyleSheet: { create: x => x },
+      };
       if (id === "@getpaseo/plugin/client/ui") return sdk;
-      if (id === "./copy-feedback") return load(resolve(dirname(filename), id + ".tsx"));
+      if (id === "./copy-feedback" || id === "./native-diagram") return load(resolve(dirname(filename), id + ".tsx"));
       if (id === "./theme-tokens" || id === "../theme-tokens") return { radius: {}, withAlpha: value => value };
       if (id === "./parse") return load(resolve(dirname(filename), "parse.ts"));
       if (id === "../highlight") return { useHighlightedLines: () => null };
@@ -75,6 +79,60 @@ const components = [
   ["client/components/user-message.tsx", "UserMessage", "Copy prompt"],
   ["client/components/syntax-highlight.tsx", "SyntaxHighlightBlock", "Copy code"],
 ];
+
+for (const platform of ["ios", "android"]) {
+  test(`${platform}: diagram rows share a scroller and copy keeps the original columns`, async () => {
+    const h = harness("client/components/syntax-highlight.tsx", "SyntaxHighlightBlock", async () => {}, platform);
+    const code = "    ┌────┐\n    ▼    ▼\n    中文 A\n┌────┐\n▼    ▼\n";
+    Object.assign(h.props, { code, language: "text" });
+    const tree = h.render();
+    const scrolls = h.nodes(tree, n => n.type === "SDK.ScrollView" && n.props.horizontal);
+    assert.equal(scrolls.length, 1);
+    const rows = h.nodes(scrolls[0], n => n.type === "Text" && n.props.selectable);
+    assert.equal(rows.length, 5);
+    assert.equal(rows[0].props.style.fontFamily, platform === "ios" ? "Menlo" : "monospace");
+    assert.equal(rows[0].props.style.flex, 0);
+
+    // Measured with Android 15 at 14 sp. The fallback glyphs are not monospace.
+    const advances = { M: 8.51, "─": 10.04, "┌": 10.04, "┐": 10.04, "▼": 14.04, 中: 14.18 };
+    const probe = h.nodes(scrolls[0], n => n.props.onTextLayout)[0];
+    const lines = probe.props.children.split("\n").map(text => ({
+      text: text + "\n", width: [...text].reduce((sum, glyph) => sum + advances[glyph], 0),
+    }));
+    probe.props.onTextLayout({ nativeEvent: { lines } });
+    const measured = h.nodes(h.render(), n => n.type === "Text" && n.props.selectable);
+    const edgeOffset = measured[3].props.style.marginLeft - measured[4].props.style.marginLeft;
+    assert.ok(Math.abs(edgeOffset - (platform === "android" ? 2 : 0)) < 0.001);
+    const runs = measured.flatMap(row => row.props.children);
+    assert.equal(runs[0], "    ");
+    for (const [text, expected] of [["────", -1.53], ["▼", -5.53], ["中文", 2.84]]) {
+      const run = runs.find(r => r.props?.children === text);
+      assert.ok(Math.abs(run.props.style.letterSpacing - expected) < 0.001, text);
+    }
+    const button = h.nodes(tree, n => n.props.accessibilityLabel === "Copy code")[0];
+    await button.props.onPress();
+    assert.deepEqual(h.calls, [code]);
+  });
+}
+
+test("only native text diagrams opt into horizontal scrolling", () => {
+  const box = "+-----+\n| WWW |\n+-----+";
+  for (const [platform, language, code, expected] of [
+    ["android", "plaintext", box, 1],
+    ["ios", "txt", box, 1],
+    ["ios", "text", "输入\n  ↓\n输出", 1],
+    ["android", "ascii", "A -> B", 1],
+    ["web", "text", box, 0],
+    ["ios", "typescript", box, 0],
+    ["ios", "text", "A long sentence\nwith some more prose.", 0],
+    ["android", "text", "diff --git a/x b/x\n+-----+", 0],
+  ]) {
+    const h = harness("client/components/syntax-highlight.tsx", "SyntaxHighlightBlock", async () => {}, platform);
+    Object.assign(h.props, { code, language });
+    assert.equal(h.nodes(h.render(), n => n.props.horizontal).length, expected, `${platform} ${language}`);
+  }
+});
+
 for (const [file, name, label] of components) {
   test(`${name}: native press copies verbatim, reports success only after SDK resolves`, async () => {
     let finish;

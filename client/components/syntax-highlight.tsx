@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useMemo } from "react";
-import { View, Text, Pressable, StyleSheet } from "react-native";
+import { View, Text, Pressable, StyleSheet, Platform } from "react-native";
 import type { ViewProps } from "react-native";
 import { CopyFallbackDialog, copyTouchTarget, useCopyText } from "./copy-feedback";
 import { Glyph } from "./glyph";
@@ -12,6 +12,7 @@ import { FileTypeLogo, detectFileType } from "./file-type-logo";
 import { selectableSurface, unselectable } from "./selection";
 import { selectionCodeSurface, selectionSurface } from "./selection-actions";
 import { useHighlightedLines } from "../highlight";
+import { isTextDiagram, NativeDiagram } from "./native-diagram";
 import type { HighlightLine, HighlightToken } from "../../shared/highlight-rpc";
 
 interface SyntaxHighlightProps {
@@ -526,6 +527,10 @@ export function SyntaxHighlightBlock({
   const foldable = foldAfterLines > 0 && lines.length > foldAfterLines;
   const folded = foldable && !unfolded;
   const shownLines = folded ? lines.slice(0, FOLD_PREVIEW_LINES) : lines;
+  const nativeDiagram =
+    Platform.OS !== "web" && !filename && !isDiff && isTextDiagram(language, code);
+  const lineOpacity = (index: number) =>
+    folded ? (FOLD_FADE[index - (FOLD_PREVIEW_LINES - FOLD_FADE.length)] ?? 1) : 1;
 
   const styles = useMemo(
     () =>
@@ -710,7 +715,14 @@ export function SyntaxHighlightBlock({
       )}
 
       <View {...selectionCodeSurface} style={styles.codeArea}>
-        {shownLines.map((line, idx) => {
+        {nativeDiagram ? (
+          <NativeDiagram
+            lines={shownLines}
+            textStyle={styles.lineContent}
+            numberStyle={showLineNumbers ? styles.lineNumber : undefined}
+            lineOpacity={lineOpacity}
+          />
+        ) : shownLines.map((line, idx) => {
           const shikiLine = shikiLines?.[idx];
           // The patched file's tokens, and only for a line the file owns. A
           // chrome line keeps the diff rendering it has today.
@@ -737,9 +749,7 @@ export function SyntaxHighlightBlock({
               style={[
                 styles.lineRow,
                 {
-                  opacity: folded
-                    ? (FOLD_FADE[idx - (FOLD_PREVIEW_LINES - FOLD_FADE.length)] ?? 1)
-                    : 1,
+                  opacity: lineOpacity(idx),
                   backgroundColor: lineBg,
                   borderTopLeftRadius: opensRun ? corner : 0,
                   borderTopRightRadius: opensRun ? corner : 0,
