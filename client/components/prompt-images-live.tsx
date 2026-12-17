@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { usePaseo, useRpc } from "@getpaseo/plugin/client";
-import type { PaseoApi, PaseoAgentTimelineSubscription } from "@getpaseo/client";
+import type { PluginPaseoApi } from "@getpaseo/plugin/client";
+
+type PaseoApi = PluginPaseoApi;
+type PaseoAgentTimelineSubscription = ReturnType<
+  ReturnType<PluginPaseoApi["agents"]["ref"]>["timeline"]["subscribe"]
+>;
 import { imageRpc } from "../../shared/image-rpc";
 import { extractPromptImages } from "../prompt-images";
 
