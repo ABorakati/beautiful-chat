@@ -70,7 +70,10 @@ function loadTs(relPath, { reducedMotion = false } = {}) {
         return { start() {}, stop() {} };
       },
       parallel: (anims) => ({
-        start: () => anims.forEach((a) => a.start()),
+        start: (cb) => {
+          anims.forEach((a) => a.start());
+          cb?.({ finished: true });
+        },
         stop: () => anims.forEach((a) => a.stop()),
       }),
       sequence: () => ({ start() {}, stop() {} }),
@@ -169,7 +172,7 @@ const tokens = new Proxy(
   { get: (o, k) => (k in o ? o[k] : "#aaaaaa") },
 );
 
-test("UserMessage applies Expressive Jelly Pop-In on Animated.View when animateEntrance is true", () => {
+test("UserMessage applies smooth Expressive Jelly Pop-In on Animated.View when animateEntrance is true", () => {
   const ctx = loadTs("client/components/user-message.tsx");
   try {
     const tree = ctx.exports.UserMessage({
@@ -179,20 +182,71 @@ test("UserMessage applies Expressive Jelly Pop-In on Animated.View when animateE
       animateEntrance: true,
     });
     assert.equal(tree.type, "Animated.View");
+    assert.equal(typeof tree.props.ref, "function");
     assert.ok(Array.isArray(tree.props.style));
     const animStyle = tree.props.style[1];
     assert.equal(animStyle.transformOrigin, "100% 100%");
+    assert.equal(animStyle.willChange, "transform, opacity");
     assert.equal(animStyle.opacity.value, 0);
 
     ctx.effects.forEach((fn) => fn());
     assert.equal(ctx.timingCalls.length, 1);
-    assert.equal(ctx.timingCalls[0].duration, 70);
+    assert.equal(ctx.timingCalls[0].duration, 90);
     assert.equal(ctx.springCalls.length, 3);
-    assert.equal(ctx.springCalls[0].from, 76);
-    assert.equal(ctx.springCalls[1].from, 0.76);
-    assert.equal(ctx.springCalls[2].from, 0.56);
+    assert.equal(ctx.springCalls[0].from, 42);
+    assert.equal(ctx.springCalls[1].from, 0.88);
+    assert.equal(ctx.springCalls[2].from, 0.78);
+    assert.equal(ctx.springCalls[0].restDisplacementThreshold, 0.25);
+    assert.equal(ctx.springCalls[1].restDisplacementThreshold, 0.002);
+    assert.equal(ctx.springCalls[2].restDisplacementThreshold, 0.002);
   } finally {
     ctx.cleanup();
+  }
+});
+
+test("buildPromptPopInKeyframes runs smoothly on WAAPI with compositor-friendly translate3d", () => {
+  const motionCtx = loadTs("client/components/motion.tsx");
+  try {
+    const frames = motionCtx.exports.buildPromptPopInKeyframes();
+    assert.equal(frames[0].offset, 0);
+    assert.equal(frames[0].opacity, 0);
+    assert.match(frames[0].transform, /^translate3d\(0, 42\.00px, 0\) scale\(0\.8800, 0\.7800\)$/);
+    assert.equal(frames.at(-1).offset, 1);
+    assert.equal(frames.at(-1).opacity, 1);
+    assert.equal(frames.at(-1).transform, "translate3d(0, 0.00px, 0) scale(1.0000, 1.0000)");
+    // Verify subtle single overshoot without harsh oscillation
+    const mid = frames.find((f) => f.offset >= 0.4 && f.offset <= 0.46);
+    assert.ok(mid, "mid-flight frame exists");
+    const scaleY = Number(/scale\([^,]+,\s*([^)]+)\)/.exec(mid.transform)[1]);
+    assert.ok(scaleY > 1 && scaleY < 1.06, `expected gentle overshoot, got ${scaleY}`);
+  } finally {
+    motionCtx.cleanup();
+  }
+});
+
+test("usePromptPopIn drives Web Animations API when DOM element supports animate", () => {
+  const motionCtx = loadTs("client/components/motion.tsx");
+  try {
+    const binding = motionCtx.exports.usePromptPopIn(true, "bottom-right");
+    assert.ok(binding);
+    let captured;
+    let cancelled = false;
+    binding.ref({
+      animate(keyframes, options) {
+        captured = { keyframes, options };
+        return { onfinish: null, cancel() { cancelled = true; } };
+      },
+    });
+    const cleanups = motionCtx.effects.map((fn) => fn());
+    assert.ok(captured, "WAAPI animate() was called");
+    assert.equal(captured.options.duration, 520);
+    assert.equal(captured.options.easing, "linear");
+    assert.equal(captured.options.fill, "none");
+    assert.equal(motionCtx.springCalls.length, 0, "JS springs skipped when WAAPI runs");
+    cleanups.forEach((c) => c?.());
+    assert.equal(cancelled, true);
+  } finally {
+    motionCtx.cleanup();
   }
 });
 

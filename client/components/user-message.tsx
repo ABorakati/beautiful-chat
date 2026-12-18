@@ -166,12 +166,13 @@ export function UserMessage({
   const folded = foldable && !unfolded;
   const showUsage = hasAnyUsage(usage);
   const styles = useUserMessageStyles(tokens, variant);
-  const popInStyle = usePromptPopIn(
+  const popIn = usePromptPopIn(
     animateEntrance,
     variant === "rail" ? "bottom" : "bottom-right",
   );
-  const Container = popInStyle ? Animated.View : View;
-  const containerStyle = popInStyle ? [styles.container, popInStyle] : styles.container;
+  const Container = popIn ? Animated.View : View;
+  const containerStyle = popIn ? [styles.container, popIn.style] : styles.container;
+  const containerRef = popIn?.ref as React.Ref<View> | undefined;
 
   const copyControl = (
     <Pressable
@@ -258,6 +259,7 @@ export function UserMessage({
   if (variant === "panel") {
     return (
       <Container
+        ref={containerRef}
         {...surfaceProps(frosted, glowing(tokens.isDark), selectionSurface)}
         style={containerStyle}
       >
@@ -292,6 +294,7 @@ export function UserMessage({
   if (variant === "accent") {
     return (
       <Container
+        ref={containerRef}
         {...surfaceProps(frosted, glowing(tokens.isDark), selectionSurface)}
         style={containerStyle}
       >
@@ -326,6 +329,7 @@ export function UserMessage({
   if (variant === "glass") {
     return (
       <Container
+        ref={containerRef}
         {...surfaceProps(frosted, glowing(tokens.isDark), selectionSurface)}
         style={containerStyle}
       >
@@ -360,6 +364,7 @@ export function UserMessage({
   // Variant 4: "rail" — full-width editorial prompt panel with a left accent rail.
   return (
     <Container
+      ref={containerRef}
       {...surfaceProps(frosted, glowing(tokens.isDark), selectionSurface)}
       style={containerStyle}
     >

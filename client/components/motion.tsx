@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, type ReactNode } from "react";
+import React, { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, Platform, View } from "react-native";
 
 const useNativeDriver = Platform.OS !== "web";
@@ -171,15 +171,89 @@ export function Glow({ children, color, size, active = true, durationMs = 1800 }
 
 /**
  * Spring configuration for the Expressive Jelly Pop-In on newly sent user
- * messages: launches upward out of the composer bar with decoupled
- * squash-and-stretch springs on `scaleX` and `scaleY` (no tilt).
+ * messages: launches upward out of the composer bar with matched, softly
+ * damped squash-and-stretch springs on `scaleX` and `scaleY` (no tilt).
+ *
+ * Tuned for a single cohesive jelly swell that settles cleanly in ~420–520ms
+ * without prolonged subpixel ClearType shimmer on Windows.
  */
 export const PROMPT_POP_IN_SPRING = {
-  fadeMs: 70,
-  translateY: { from: 76, stiffness: 310, damping: 14.09, mass: 1 },
-  scaleX: { from: 0.76, stiffness: 340, damping: 12.54, mass: 1 },
-  scaleY: { from: 0.56, stiffness: 260, damping: 9.67, mass: 1 },
+  fadeMs: 90,
+  durationMs: 520,
+  translateY: { from: 42, stiffness: 300, damping: 22, mass: 1 },
+  scaleX: { from: 0.88, stiffness: 320, damping: 19, mass: 1 },
+  scaleY: { from: 0.78, stiffness: 280, damping: 17.5, mass: 1 },
 } as const;
+
+interface SpringSpec {
+  from: number;
+  stiffness: number;
+  damping: number;
+  mass: number;
+}
+
+interface WebAnimationHandle {
+  onfinish: (() => void) | null;
+  cancel(): void;
+}
+
+interface AnimatableElement {
+  animate(keyframes: Record<string, string | number>[], options: Record<string, unknown>): WebAnimationHandle;
+}
+
+function sampleSpring(to: number, spec: SpringSpec, tSeconds: number): number {
+  const { from, stiffness, damping, mass } = spec;
+  const omega0 = Math.sqrt(stiffness / mass);
+  const zeta = damping / (2 * Math.sqrt(stiffness * mass));
+  const delta = to - from;
+  if (zeta >= 1) {
+    const exp = Math.exp(-omega0 * tSeconds);
+    return to - delta * exp * (1 + omega0 * tSeconds);
+  }
+  const omegaD = omega0 * Math.sqrt(1 - zeta * zeta);
+  const exp = Math.exp(-zeta * omega0 * tSeconds);
+  return to - delta * exp * (Math.cos(omegaD * tSeconds) + (zeta / Math.sqrt(1 - zeta * zeta)) * Math.sin(omegaD * tSeconds));
+}
+
+export function buildPromptPopInKeyframes(
+  durationMs: number = PROMPT_POP_IN_SPRING.durationMs,
+  steps = 36,
+): Record<string, string | number>[] {
+  const frames: Record<string, string | number>[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const progress = i / steps;
+    const tMs = progress * durationMs;
+    const tSec = tMs / 1000;
+    const fadeProgress = Math.min(1, tMs / PROMPT_POP_IN_SPRING.fadeMs);
+    const opacity = i === steps ? 1 : 1 - (1 - fadeProgress) * (1 - fadeProgress);
+    const y = i === steps ? 0 : sampleSpring(0, PROMPT_POP_IN_SPRING.translateY, tSec);
+    const sx = i === steps ? 1 : sampleSpring(1, PROMPT_POP_IN_SPRING.scaleX, tSec);
+    const sy = i === steps ? 1 : sampleSpring(1, PROMPT_POP_IN_SPRING.scaleY, tSec);
+    frames.push({
+      offset: progress,
+      opacity: Number(opacity.toFixed(4)),
+      transform: `translate3d(0, ${y.toFixed(2)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`,
+    });
+  }
+  return frames;
+}
+
+function resolveAnimatableElement(node: unknown): AnimatableElement | null {
+  if (!node || typeof node !== "object") return null;
+  const candidate = node as { animate?: unknown; getNode?: () => unknown };
+  if (typeof candidate.animate === "function") return candidate as AnimatableElement;
+  if (typeof candidate.getNode === "function") {
+    const inner = candidate.getNode();
+    if (
+      inner &&
+      typeof inner === "object" &&
+      typeof (inner as { animate?: unknown }).animate === "function"
+    ) {
+      return inner as AnimatableElement;
+    }
+  }
+  return null;
+}
 
 function prefersReducedMotion(): boolean {
   if (Platform.OS !== "web") return false;
@@ -193,16 +267,29 @@ function prefersReducedMotion(): boolean {
   }
 }
 
+export interface PromptPopInBinding {
+  style: Record<string, unknown>;
+  ref: (node: unknown) => void;
+}
+
 /**
- * Returns an `Animated` style that pops a newly sent prompt bubble out of the
- * composer on mount. Inactive or reduced-motion renders return `undefined` so
- * historical messages pay zero animation overhead.
+ * Returns an `Animated` style and ref that pop a newly sent prompt bubble out
+ * of the composer on mount. On web, drives the exact spring curve via the Web
+ * Animations API on the compositor thread so React streaming/layout cannot
+ * jitter the entrance, and drops `willChange`/transform after settling so
+ * ClearType text renders crisply. Inactive or reduced-motion renders return
+ * `undefined` so historical messages pay zero animation overhead.
  */
 export function usePromptPopIn(
   active: boolean,
   origin: "bottom-right" | "bottom" = "bottom-right",
-) {
+): PromptPopInBinding | undefined {
   const shouldAnimate = useRef(active && !prefersReducedMotion()).current;
+  const [settled, setSettled] = useState(false);
+  const nodeRef = useRef<unknown>(null);
+  const setRef = useCallback((node: unknown) => {
+    nodeRef.current = node;
+  }, []);
   const opacity = useRef(new Animated.Value(shouldAnimate ? 0 : 1)).current;
   const translateY = useRef(
     new Animated.Value(shouldAnimate ? PROMPT_POP_IN_SPRING.translateY.from : 0),
@@ -216,6 +303,34 @@ export function usePromptPopIn(
 
   useEffect(() => {
     if (!shouldAnimate) return;
+    let cancelled = false;
+    const markSettled = () => {
+      if (!cancelled) setSettled(true);
+    };
+
+    if (Platform.OS === "web") {
+      const el = resolveAnimatableElement(nodeRef.current);
+      if (el) {
+        // Hand control to the compositor; WAAPI overrides inline values from
+        // frame 0 and `fill: "none"` returns to crisp rest styles on finish.
+        opacity.setValue(1);
+        translateY.setValue(0);
+        scaleX.setValue(1);
+        scaleY.setValue(1);
+        const anim = el.animate(buildPromptPopInKeyframes(), {
+          duration: PROMPT_POP_IN_SPRING.durationMs,
+          easing: "linear",
+          fill: "none",
+        });
+        anim.onfinish = markSettled;
+        return () => {
+          cancelled = true;
+          anim.onfinish = null;
+          anim.cancel();
+        };
+      }
+    }
+
     const animation = Animated.parallel([
       Animated.timing(opacity, {
         toValue: 1,
@@ -228,6 +343,8 @@ export function usePromptPopIn(
         stiffness: PROMPT_POP_IN_SPRING.translateY.stiffness,
         damping: PROMPT_POP_IN_SPRING.translateY.damping,
         mass: PROMPT_POP_IN_SPRING.translateY.mass,
+        restSpeedThreshold: 0.5,
+        restDisplacementThreshold: 0.25,
         useNativeDriver,
       }),
       Animated.spring(scaleX, {
@@ -235,6 +352,8 @@ export function usePromptPopIn(
         stiffness: PROMPT_POP_IN_SPRING.scaleX.stiffness,
         damping: PROMPT_POP_IN_SPRING.scaleX.damping,
         mass: PROMPT_POP_IN_SPRING.scaleX.mass,
+        restSpeedThreshold: 0.002,
+        restDisplacementThreshold: 0.002,
         useNativeDriver,
       }),
       Animated.spring(scaleY, {
@@ -242,19 +361,35 @@ export function usePromptPopIn(
         stiffness: PROMPT_POP_IN_SPRING.scaleY.stiffness,
         damping: PROMPT_POP_IN_SPRING.scaleY.damping,
         mass: PROMPT_POP_IN_SPRING.scaleY.mass,
+        restSpeedThreshold: 0.002,
+        restDisplacementThreshold: 0.002,
         useNativeDriver,
       }),
     ]);
-    animation.start();
+    animation.start(({ finished }) => {
+      if (finished) markSettled();
+    });
     return () => {
+      cancelled = true;
       animation.stop();
     };
   }, [shouldAnimate, opacity, translateY, scaleX, scaleY]);
 
   if (!shouldAnimate) return undefined;
+  if (settled) {
+    // Keep the Animated.View mounted (no remount/selection loss), but drop
+    // transform & willChange so resting text and backdrop blur stay crisp.
+    return { style: {}, ref: setRef };
+  }
   return {
-    opacity,
-    transformOrigin: origin === "bottom" ? "50% 100%" : "100% 100%",
-    transform: [{ translateY }, { scaleX }, { scaleY }],
+    ref: setRef,
+    style: {
+      opacity,
+      transformOrigin: origin === "bottom" ? "50% 100%" : "100% 100%",
+      transform: [{ translateY }, { scaleX }, { scaleY }],
+      ...(Platform.OS === "web"
+        ? { willChange: "transform, opacity", backfaceVisibility: "hidden" }
+        : null),
+    },
   };
 }
