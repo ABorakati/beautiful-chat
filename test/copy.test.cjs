@@ -8,15 +8,19 @@ const ts = require("typescript");
 
 // Run the actual components/handlers, with native primitives and hooks supplied
 // by a tiny host. No navigator exists: a native copy must go through the SDK.
-function harness(file, name, copyText, platform = "ios", scale = 1) {
-  const state = [], timers = new Map(), cleanups = [], calls = [], toasts = [], highlights = [];
+function harness(file, name, copyText, platform = "ios", scale = 1, androidVersion = 35, fontScale = 1) {
+  const state = [], stateSets = [], timers = new Map(), cleanups = [], calls = [], toasts = [], highlights = [];
   let cursor = 0, timerId = 0;
   const react = {
     Component: require("react").Component,
     useState(initial) {
       const i = cursor++;
       if (!(i in state)) state[i] = initial;
-      return [state[i], value => { state[i] = typeof value === "function" ? value(state[i]) : value; }];
+      return [state[i], value => {
+        const next = typeof value === "function" ? value(state[i]) : value;
+        stateSets.push({ index: i, changed: next !== state[i] });
+        state[i] = next;
+      }];
     },
     useRef(value) {
       const i = cursor++;
@@ -45,7 +49,7 @@ function harness(file, name, copyText, platform = "ios", scale = 1) {
       if (id === "react/jsx-runtime") return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }), Fragment: "Fragment" };
       if (id === "react-native") return {
         View: "View", Text: "Text", ScrollView: "ScrollView", Pressable: "Pressable", Image: "Image",
-        Platform: { OS: platform, Version: 35 }, useWindowDimensions: () => ({ fontScale: 1 }), StyleSheet: { create: x => x },
+        Platform: { OS: platform, Version: androidVersion }, useWindowDimensions: () => ({ fontScale }), StyleSheet: { create: x => x },
       };
       if (id === "@getpaseo/plugin/client/ui") return sdk;
       if (id === "./copy-feedback" || id === "./native-diagram") return load(resolve(dirname(filename), id + ".tsx"));
@@ -79,7 +83,7 @@ function harness(file, name, copyText, platform = "ios", scale = 1) {
     if (typeof tree.type === "function") return nodes(tree.type(tree.props), predicate);
     return [...(predicate(tree) ? [tree] : []), ...nodes(tree.props?.children, predicate)];
   }
-  return { render, nodes, calls, toasts, text, props, timers, cleanups, highlights };
+  return { render, nodes, calls, toasts, text, props, timers, cleanups, highlights, stateSets };
 }
 
 const components = [
@@ -122,6 +126,26 @@ for (const platform of ["ios", "android"]) {
     assert.deepEqual(h.calls, [code]);
   });
 }
+
+test("android diagram skips redundant spacing updates, guards fontScale 0, and limits half-tracking to API 35+", () => {
+  const code = "┌────┐\n▼    ▼\n";
+  const advances = { M: 8.51, "─": 10.04, "┌": 10.04, "┐": 10.04, "▼": 14.04 };
+  const h = harness("client/components/syntax-highlight.tsx", "SyntaxHighlightBlock", async () => {}, "android", 1, 34, 0);
+  Object.assign(h.props, { code, language: "text" });
+  const probe = h.nodes(h.render(), n => n.props.onTextLayout)[0];
+  const probeWidth = Object.assign({}, ...[probe.props.style].flat()).width;
+  assert.ok(probeWidth > 0, "probe width stays positive when fontScale is 0");
+  const lines = probe.props.children.split("\n").map(text => ({
+    text: text + "\n", width: [...text].reduce((sum, glyph) => sum + advances[glyph], 0),
+  }));
+  probe.props.onTextLayout({ nativeEvent: { lines } });
+  const afterFirst = h.nodes(h.render(), n => n.type === "Text" && n.props.selectable);
+  assert.equal(afterFirst[0].props.style.marginLeft - afterFirst[1].props.style.marginLeft, 0);
+  const countAfterFirst = h.stateSets.length;
+  probe.props.onTextLayout({ nativeEvent: { lines } });
+  assert.equal(h.stateSets.length, countAfterFirst + 1);
+  assert.equal(h.stateSets.at(-1).changed, false, "identical layout keeps previous spacing object");
+});
 
 test("only native text diagrams opt into horizontal scrolling", () => {
   const box = "+-----+\n| WWW |\n+-----+";

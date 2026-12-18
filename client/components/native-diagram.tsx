@@ -53,7 +53,15 @@ export function NativeDiagram({
   lineOpacity(index: number): number;
 }) {
   const { fontScale } = useWindowDimensions();
-  const style = { ...textStyle, flex: 0, fontFamily: diagramFont };
+  const safeFontScale = fontScale || 1;
+  const style = useMemo<TextStyle>(
+    () => ({ ...textStyle, flex: 0, fontFamily: diagramFont }),
+    [textStyle],
+  );
+  const probeStyle = useMemo<TextStyle[]>(
+    () => [style, { width: (style.fontSize ?? 12) * safeFontScale * REPEATS * 2 }],
+    [style, safeFontScale],
+  );
   const { rows, samples } = useMemo(() => {
     const glyphs = new Set(["M"]);
     const rows = lines.map((line) => diagramRuns(line, glyphs));
@@ -63,7 +71,7 @@ export function NativeDiagram({
   // Android 15+ trims half the tracking at the left edge of a line. Restore
   // that half and keep the widest leading glyph inside the scroll viewport.
   const leading = (row: Run[]) => spacing[row[0]?.sample ?? ""] ?? 0;
-  const halfScale = Platform.OS === "android" && Platform.Version >= 35 ? fontScale / 2 : 0;
+  const halfScale = Platform.OS === "android" && Platform.Version >= 35 ? safeFontScale / 2 : 0;
   const leftEdge = rows.reduce((min, row) => Math.min(min, leading(row)), 0);
   const measure = (event: TextLayoutEvent) => {
     const measured = event.nativeEvent.lines;
@@ -71,7 +79,7 @@ export function NativeDiagram({
     if (!reference || measured.length !== samples.length) return;
     const cell = reference / (REPEATS + 2);
     // Android scales letterSpacing with the user's font scale. iOS uses points.
-    const scale = Platform.OS === "android" ? fontScale || 1 : 1;
+    const scale = Platform.OS === "android" ? safeFontScale : 1;
     const next: Record<string, number> = {};
     for (const [i, glyph] of samples.entries()) {
       const line = measured[i];
@@ -81,7 +89,14 @@ export function NativeDiagram({
       const advance = (line.width - 2 * cell) / REPEATS;
       next[glyph] = (cell * columns - advance) / scale;
     }
-    setSpacing(next);
+    setSpacing((prev) => {
+      const prevKeys = Object.keys(prev);
+      const nextKeys = Object.keys(next);
+      if (prevKeys.length === nextKeys.length && nextKeys.every((k) => prev[k] === next[k])) {
+        return prev;
+      }
+      return next;
+    });
   };
 
   return (
@@ -94,10 +109,7 @@ export function NativeDiagram({
             importantForAccessibility="no-hide-descendants"
             style={{ position: "absolute", width: 0, height: 0, overflow: "hidden" }}
           >
-            <Text
-              onTextLayout={measure}
-              style={[style, { width: (style.fontSize ?? 12) * fontScale * REPEATS * 2 }]}
-            >
+            <Text onTextLayout={measure} style={probeStyle}>
               {samples.map(probe).join("\n")}
             </Text>
           </View>
