@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
+import { FONT_FAMILY_MAX_LENGTH } from "../shared/settings";
 import { hostFontEscape } from "./components/host-font-escape";
 import {
   radius,
-  fontCode,
-  fontMono,
-  fontUi,
+  fontCodeStack,
+  fontMonoStack,
   resolveCodeFonts,
+  resolveUiFont,
   useThemeTokens,
   type ExtendedThemeTokens,
 } from "./components/theme-tokens";
@@ -560,14 +561,49 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
             />
             <ChoiceRow<UiFontPreference>
               title="Interface font"
-              description="Choose the font for prompts and card text."
+              description="Choose the font for prompts and card text. Custom takes any installed font family."
               value={preferences.uiFont}
-              options={[{ value: "inter", label: "Inter" }, { value: "system", label: "System" }]}
-              renderPreview={(value) => <Text style={[styles.fontSample, { color: tokens.foreground, fontFamily: value === "inter" ? fontUi : "System" }]}>Aa</Text>}
-              hint={preferences.hostFonts ? "Paseo's interface font takes priority when it is set." : undefined}
+              options={[{ value: "inter", label: "Inter" }, { value: "system", label: "System" }, { value: "custom", label: "Custom" }]}
+              renderPreview={(value) => (
+                <Text
+                  style={[
+                    styles.fontSample,
+                    { color: tokens.foreground, fontFamily: resolveUiFont({ ...preferences, uiFont: value, hostFonts: false }) },
+                  ]}
+                >
+                  Aa Яя
+                </Text>
+              )}
+              hint={
+                preferences.hostFonts && preferences.uiFont !== "custom"
+                  ? "Paseo's interface font takes priority when it is set. A custom font takes priority over it."
+                  : undefined
+              }
               onChange={(uiFont) => updateEnhancerPreferences({ uiFont })}
               tokens={tokens}
             />
+            {preferences.uiFont === "custom" ? (
+              <TextInput
+                accessibilityLabel="Custom interface font family"
+                value={preferences.customUiFont}
+                maxLength={FONT_FAMILY_MAX_LENGTH}
+                onChangeText={(customUiFont) => updateEnhancerPreferences({ customUiFont })}
+                placeholder="IBM Plex Sans"
+                placeholderTextColor={tokens.foregroundSubtle}
+                autoCapitalize="none"
+                autoCorrect={false}
+                spellCheck={false}
+                style={[
+                  styles.fontInput,
+                  {
+                    color: tokens.foreground,
+                    backgroundColor: tokens.surface2,
+                    borderColor: tokens.borderSubtle,
+                    fontFamily: tokens.fontUi,
+                  },
+                ]}
+              />
+            ) : null}
             <ChoiceRow<CodeFontPreference>
               title="Code font"
               description="The face for code, diffs, terminal output, and every other monospace surface. Ligatures join code symbols in code blocks only; Literal shows each symbol separately. Custom takes any installed font family."
@@ -583,8 +619,8 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
                         value === "custom"
                           ? resolveCodeFonts({ ...preferences, codeFont: "custom", hostFonts: false }).code
                           : value === "code"
-                            ? fontCode
-                            : fontMono,
+                            ? fontCodeStack
+                            : fontMonoStack,
                     },
                   ]}
                 >
@@ -603,6 +639,7 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
               <TextInput
                 accessibilityLabel="Custom code font family"
                 value={preferences.customCodeFont}
+                maxLength={FONT_FAMILY_MAX_LENGTH}
                 onChangeText={(customCodeFont) => updateEnhancerPreferences({ customCodeFont })}
                 placeholder="JetBrains Mono"
                 placeholderTextColor={tokens.foregroundSubtle}
