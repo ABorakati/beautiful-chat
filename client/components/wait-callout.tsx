@@ -132,7 +132,7 @@ export function WaitStandaloneCard({ data, running, tokens, startedAt }: WaitCal
       <View style={styles.singleCompactRow}>
         <View style={styles.singleCompactLeft}>
           <Glyph name="Hourglass" size={13} color={tokens.warning} />
-          <Text selectable style={styles.toolPill}>
+          <Text selectable style={styles.toolPill} numberOfLines={1}>
             wait
           </Text>
           <Text selectable style={styles.compactLabel} numberOfLines={1} ellipsizeMode="tail">
@@ -503,6 +503,7 @@ function useWaitStyles(tokens: ExtendedThemeTokens): WaitStyles {
           fontWeight: "600",
           color: tokens.foregroundSubtle,
           textTransform: "lowercase",
+          flexShrink: 0,
         },
         waitingStrip: {
           flexDirection: "row",
@@ -579,6 +580,7 @@ function useWaitStyles(tokens: ExtendedThemeTokens): WaitStyles {
           fontSize: tokens.fs(12),
           color: tokens.foregroundMuted,
           flex: 1,
+          minWidth: 0,
         },
         settledBlock: {
           padding: 10,

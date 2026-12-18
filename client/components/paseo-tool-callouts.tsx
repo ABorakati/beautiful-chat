@@ -46,6 +46,7 @@ export function PaseoToolCallout({ data, tokens, defaultExpanded = true }: Paseo
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "space-between",
+          gap: 8,
           paddingHorizontal: 12,
           paddingVertical: 8,
           backgroundColor: tokens.surface2,
@@ -55,6 +56,7 @@ export function PaseoToolCallout({ data, tokens, defaultExpanded = true }: Paseo
           alignItems: "center",
           gap: 8,
           flex: 1,
+          minWidth: 0,
         },
         toolPill: {
           fontSize: tokens.fs(11),
@@ -65,18 +67,21 @@ export function PaseoToolCallout({ data, tokens, defaultExpanded = true }: Paseo
           paddingHorizontal: 6,
           paddingVertical: 2,
           borderRadius: radius.chip,
+          flexShrink: 0,
         },
         titleText: {
           fontFamily: tokens.fontUi,
           fontSize: tokens.fs(12),
           fontWeight: "600",
           color: tokens.foreground,
-          flexShrink: 1,
+          flex: 1,
+          minWidth: 0,
         },
         headerRight: {
           flexDirection: "row",
           alignItems: "center",
           gap: 8,
+          flexShrink: 0,
         },
         durationBadge: {
           fontSize: tokens.fs(11),
@@ -102,7 +107,7 @@ export function PaseoToolCallout({ data, tokens, defaultExpanded = true }: Paseo
       <Pressable onPress={() => setExpanded((p) => !p)} style={styles.header}>
         <View style={styles.headerLeft}>
           <Glyph name="Paseo" size={13} color={tokens.accent} />
-          <Text selectable style={styles.toolPill}>
+          <Text selectable style={styles.toolPill} numberOfLines={1}>
             {data.tool}
           </Text>
           {data.createAgent && <ProviderLogo provider={data.createAgent.provider} size={14} />}

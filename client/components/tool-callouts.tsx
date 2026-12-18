@@ -283,6 +283,7 @@ export function ToolCallout({
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "space-between",
+          gap: 8,
           paddingHorizontal: 10,
           paddingVertical: 6,
           backgroundColor: tokens.surface1,
@@ -300,13 +301,15 @@ export function ToolCallout({
           fontWeight: "600",
           color: tokens.foregroundSubtle,
           textTransform: "lowercase",
+          flexShrink: 0,
         },
         titleText: {
           fontFamily: tokens.fontUi,
           fontSize: tokens.fs(12),
           fontWeight: "600",
           color: tokens.foreground,
-          flexShrink: 1,
+          flex: 1,
+          minWidth: 0,
         },
         // Commands and file paths are code, so they stay on the mono face to
         // match the tool pill sitting beside them.
@@ -314,6 +317,7 @@ export function ToolCallout({
           flexDirection: "row",
           alignItems: "center",
           gap: 6,
+          flexShrink: 0,
         },
         durationBadge: {
           fontSize: tokens.fs(11),
@@ -640,7 +644,7 @@ export function ToolCallout({
               <Glyph name={getToolIconName(data.tool)} size={13} color={iconColor} />
             </Breathe>
           )}
-          <Text selectable style={styles.toolPill}>
+          <Text selectable style={styles.toolPill} numberOfLines={1}>
             {data.tool === "generic" ? "tool" : data.tool}
           </Text>
           {data.filePath ? (
