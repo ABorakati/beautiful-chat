@@ -31,6 +31,7 @@ export const preferenceOverridesSchema = z.object({
   lineSpacing: optional(z.enum(["compact", "balanced", "spacious"])),
   pointerGlow: boolean,
   enhancedUserBubble: boolean,
+  userMarkdown: boolean,
   userBubbleVariant: optional(z.enum(["panel", "accent", "glass", "rail"])),
   selectionActions: boolean,
   confirmOpenPath: boolean,

@@ -195,6 +195,15 @@ usage.
 
 ![Prompt bubble](docs/images/user.png)
 
+Turn on **User Markdown** under **Settings → Plugins → Beautiful Chat → Prompts** to format
+headings, lists, read-only checkboxes, quotes, links and code in sent prompts, including earlier
+messages. The compact layout keeps ordinary line breaks. **Copy prompt** copies the full Markdown
+source, even from a folded preview. The composer, sent text and history stay unchanged.
+
+Prompts use local code highlighting. Markdown images and math stay literal, local paths remain
+text, and only supported external links open on press. Attached images still use the prompt's
+usual image row. Turn off **User Markdown** to see the source again.
+
 ### Syntax block
 
 Shared by every card that shows code: language detection from the path, line numbers, diff tints,
@@ -225,6 +234,7 @@ Devicon brand marks, and the file-manager link.
 | Replies | Bold colour | Keep bold text in the surrounding colour, use the accent, or choose a preset or custom colour. |
 | Replies | Long code blocks | Fold reply code blocks over 30 or 60 lines to a 10-line preview. Copy keeps the whole block. |
 | Prompts | Enhanced prompt bubble | Show the plugin's prompt bubble (hydrating pasted screenshots from the daemon timeline on Paseo 0.20+). Replacing the bubble still hides Paseo's inline Rewind menu; disable this setting for Paseo's native bubble with Rewind. |
+| Prompts | User Markdown | Format expanded prompts independently of Assistant markdown. Off by default. Disabling Enhanced prompt bubble remembers this choice. |
 | Prompts | Long prompts | Fold prompts over 15 or 30 lines to an 8-line preview. Paseo's own bubble does not fold. |
 | Timeline | Collapse when finished | Choose shell, write, edit, read, and other tool groups independently. Failed calls and agent questions stay open. |
 | Timeline | Collapse length | Fold every selected card, or only cards over 10, 20, or 50 lines. |

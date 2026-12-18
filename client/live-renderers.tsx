@@ -511,6 +511,7 @@ export function LiveUserMessageRenderer({
           usage={observedLive ? usage : null}
           pending={running && !frozen}
           foldAfterLines={preferences.promptFoldLimit}
+          markdown={preferences.userMarkdown}
           variant={preferences.userBubbleVariant}
         />
       )}

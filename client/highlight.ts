@@ -193,10 +193,10 @@ function fetchLines(key: string, call: HighlightCall, request: HighlightRequest)
  * the caller's cue to keep drawing its own fallback: it covers the first paint,
  * a language the daemon cannot highlight, and a call that failed.
  */
-export function useHighlightedLines(request: HighlightRequest): HighlightResponse {
+export function useHighlightedLines(request: HighlightRequest, enabled = true): HighlightResponse {
   const call: HighlightCall = useRpc(highlightRpc);
   const { code, language, filename, dark, diffBodyCode } = request;
-  const key = code.length > 0 ? cacheKey(request) : null;
+  const key = enabled && code.length > 0 ? cacheKey(request) : null;
   // Reading the cache during render, not in an effect, is what removes the
   // unhighlighted frame on a block that was tokenised once already.
   const cached = key !== null ? (cache.get(key) ?? null) : null;

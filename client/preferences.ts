@@ -109,6 +109,8 @@ export interface EnhancerPreferences {
    * hands prompts back to the host, whose own bubble still shows them.
    */
   enhancedUserBubble: boolean;
+  /** Format sent prompts without changing their source or the assistant's renderer. */
+  userMarkdown: boolean;
   /** Which surface style the enhanced prompt bubble uses. */
   userBubbleVariant: UserBubbleVariantPreference;
   /**
@@ -175,6 +177,7 @@ export const DEFAULT_PREFERENCES: Readonly<EnhancerPreferences> = {
   lineSpacing: "compact",
   pointerGlow: true,
   enhancedUserBubble: true,
+  userMarkdown: false,
   userBubbleVariant: "glass",
   selectionActions: true,
   confirmOpenPath: true,

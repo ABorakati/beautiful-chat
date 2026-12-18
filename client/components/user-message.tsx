@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from "react";
+import React, { Component, useMemo, useState } from "react";
 import { View, Text, Pressable, StyleSheet, Image } from "react-native";
 import type { ImageStyle, TextStyle, ViewStyle } from "react-native";
 import { CopyFallbackDialog, copyTouchTarget, useCopyText } from "./copy-feedback";
 import { frosted } from "./frosted";
 import { glowing } from "./glow";
 import { Glyph } from "./glyph";
+import { MarkdownView } from "./markdown/markdown-view";
 import { Pop } from "./motion";
 import { radius, withAlpha } from "./theme-tokens";
 import type { ExtendedThemeTokens } from "./theme-tokens";
@@ -42,8 +43,29 @@ interface UserMessageProps {
   pending?: boolean;
   /** A prompt longer than about this many lines folds to a preview. Omitted or zero: never. */
   foldAfterLines?: number;
+  /** Format the expanded prompt only. Copy and folding always use the source. */
+  markdown?: boolean;
   /** Visual style of the user prompt surface. Defaults to `"glass"`. */
   variant?: UserBubbleVariant;
+}
+
+/** A broken block must not take the attachments or Copy prompt down with it. */
+class PromptMarkdown extends Component<{
+  text: string;
+  tokens: ExtendedThemeTokens;
+  fallback: React.ReactNode;
+}> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    const { text, tokens, fallback } = this.props;
+    if (this.state.failed) return fallback;
+    return <MarkdownView text={text} tokens={tokens} variant="compact" prompt marks={false} />;
+  }
 }
 
 /** How many lines a folded prompt keeps in view. */
@@ -130,6 +152,7 @@ export function UserMessage({
   usage,
   pending = false,
   foldAfterLines = 0,
+  markdown = false,
   variant = "glass",
 }: UserMessageProps) {
   const { copied, handleCopy, fallbackText, setFallbackText } = useCopyText(text);
@@ -156,17 +179,17 @@ export function UserMessage({
     </Pressable>
   );
 
+  const plainText = text.length > 0 || !images?.length ? (
+    <Text selectable style={styles.text} numberOfLines={folded ? FOLD_PREVIEW_LINES : undefined}>
+      {text}
+    </Text>
+  ) : null;
+
   const promptContent = (
     <>
-      {text.length > 0 || !images?.length ? (
-        <Text
-          selectable
-          style={styles.text}
-          numberOfLines={folded ? FOLD_PREVIEW_LINES : undefined}
-        >
-          {text}
-        </Text>
-      ) : null}
+      {markdown && !folded && text.trim() ? (
+        <PromptMarkdown key={text} text={text} tokens={tokens} fallback={plainText} />
+      ) : plainText}
       {foldable ? (
         <Pressable
           accessibilityRole="button"

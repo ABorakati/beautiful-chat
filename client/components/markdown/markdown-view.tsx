@@ -36,6 +36,8 @@ export interface MarkdownViewProps {
   text: string;
   tokens: ExtendedThemeTokens;
   variant: MarkdownVariant;
+  /** Keep sent prompts self-contained: no file actions, image loads or host rendering. */
+  prompt?: boolean;
   /** A code block longer than this folds to a preview. Omitted or zero: never. */
   foldCodeAfter?: number;
   /** The agent's working directory, which a relative image path resolves against. */
@@ -266,6 +268,7 @@ interface RenderContext {
   styles: MarkdownStyles;
   tokens: ExtendedThemeTokens;
   metrics: VariantMetrics;
+  prompt: boolean;
   foldCodeAfter: number;
   cwd: string | null;
   onRevealFile?: (path: string) => void;
@@ -275,20 +278,27 @@ export function MarkdownView({
   text,
   tokens,
   variant,
+  prompt = false,
   foldCodeAfter = 0,
   cwd,
   marks = true,
   onRevealFile,
 }: MarkdownViewProps) {
-  const blocks = useMemo(() => parseMarkdown(text, { marks }), [text, marks]);
+  const blocks = useMemo(
+    () => parseMarkdown(text, { marks, prompt }),
+    [text, marks, prompt],
+  );
   const metrics = useMemo(
     () => variantMetrics(variant, tokens.codeFontSize, tokens.textScale),
     [variant, tokens.codeFontSize, tokens.textScale],
   );
   const styles = useMemo(() => buildStyles(tokens, metrics), [tokens, metrics]);
   const context = useMemo<RenderContext>(
-    () => ({ styles, tokens, metrics, foldCodeAfter, cwd: cwd ?? null, onRevealFile }),
-    [styles, tokens, metrics, foldCodeAfter, cwd, onRevealFile],
+    () => ({
+      styles, tokens, metrics, foldCodeAfter, prompt, cwd: cwd ?? null,
+      onRevealFile: prompt ? undefined : onRevealFile,
+    }),
+    [styles, tokens, metrics, foldCodeAfter, prompt, cwd, onRevealFile],
   );
 
   return (
@@ -315,7 +325,7 @@ function renderBlock(
             {metrics.headingHash ? (
               <Text style={styles.headingHash}>{HASH_LABELS[block.level - 1] ?? "# "}</Text>
             ) : null}
-            {renderInline(block.spans, styles, key, context.onRevealFile, context.cwd)}
+            {renderInline(block.spans, key, context)}
           </Text>
           {metrics.headingRule && block.level <= 2 ? <View style={styles.headingRule} /> : null}
         </View>
@@ -353,7 +363,7 @@ function renderBlock(
             }
             return (
               <Text key={`${key}q${index}`} selectable style={styles.quoteText}>
-                {renderInline(spans, styles, `${key}q${index}`, context.onRevealFile, context.cwd)}
+                {renderInline(spans, `${key}q${index}`, context)}
               </Text>
             );
           })}
@@ -370,6 +380,7 @@ function renderBlock(
             language={block.language === "" ? "plaintext" : block.language}
             tokens={tokens}
             compact={metrics.codeCompact}
+            localOnly={context.prompt}
             showLineNumbers={metrics.codeLineNumbers}
             foldAfterLines={context.foldCodeAfter}
           />
@@ -377,6 +388,9 @@ function renderBlock(
       );
 
     case "math":
+      if (context.prompt) {
+        return <Text key={key} selectable style={styles.plain}>{block.raw}</Text>;
+      }
       return (
         <HostMarkdown
           key={key}
@@ -427,7 +441,7 @@ function renderParagraph(
     }
     return (
       <Text key={key} selectable style={styles.paragraph}>
-        {renderInline(spans, styles, key, context.onRevealFile, cwd)}
+        {renderInline(spans, key, context)}
       </Text>
     );
   }
@@ -441,7 +455,7 @@ function renderParagraph(
       const runKey = `${key}p${parts.length}`;
       parts.push(
         <Text key={runKey} selectable style={styles.paragraph}>
-          {renderInline(run, styles, runKey, context.onRevealFile, cwd)}
+          {renderInline(run, runKey, context)}
         </Text>,
       );
     }
@@ -494,7 +508,7 @@ function renderItem(
       />
     ) : (
       <Text selectable style={item.checked === true ? styles.itemTextDone : styles.itemText}>
-        {renderInline(item.spans, styles, key, context.onRevealFile, context.cwd)}
+        {renderInline(item.spans, key, context)}
       </Text>
     );
 
@@ -621,7 +635,7 @@ function TableGrid({
                 { width: widths[column] ?? metrics.columnMin },
               ]}
             >
-              {renderInline(cell, styles, cellKey, context.onRevealFile, context.cwd)}
+              {renderInline(cell, cellKey, context)}
             </Text>
           );
         })}
@@ -641,7 +655,7 @@ function TableGrid({
                   { width: widths[column] ?? metrics.columnMin },
                 ]}
               >
-                {renderInline(cell, styles, cellKey, context.onRevealFile, context.cwd)}
+                {renderInline(cell, cellKey, context)}
               </Text>
             );
           })}
@@ -662,11 +676,10 @@ function pathMarkProps(path: string): TextProps | null {
 
 function renderInline(
   spans: MdInline[],
-  styles: MarkdownStyles,
   keyPrefix: string,
-  onRevealFile?: (path: string) => void,
-  cwd?: string | null,
+  context: Pick<RenderContext, "styles" | "prompt" | "onRevealFile" | "cwd"> & { inLink?: boolean },
 ): React.ReactNode[] {
+  const { styles, prompt, onRevealFile, cwd } = context;
   return spans.map((span, index) => {
     const key = `${keyPrefix}i${index}`;
     switch (span.kind) {
@@ -692,7 +705,7 @@ function renderInline(
           );
         }
         return (
-          <Text key={key} selectable style={styles.codeSpan} {...pathTargetProps(span.text)}>
+          <Text key={key} selectable style={styles.codeSpan} {...(prompt ? null : pathTargetProps(span.text))}>
             {span.text}
           </Text>
         );
@@ -721,25 +734,25 @@ function renderInline(
       case "strong":
         return (
           <Text key={key} selectable style={styles.strong}>
-            {renderInline(span.spans, styles, key, onRevealFile, cwd)}
+            {renderInline(span.spans, key, context)}
           </Text>
         );
       case "emphasis":
         return (
           <Text key={key} selectable style={styles.emphasis}>
-            {renderInline(span.spans, styles, key, onRevealFile, cwd)}
+            {renderInline(span.spans, key, context)}
           </Text>
         );
       case "strike":
         return (
           <Text key={key} selectable style={styles.strike}>
-            {renderInline(span.spans, styles, key, onRevealFile, cwd)}
+            {renderInline(span.spans, key, context)}
           </Text>
         );
       case "mark":
         return (
           <Text key={key} selectable style={styles.mark}>
-            {renderInline(span.spans, styles, key, onRevealFile, cwd)}
+            {renderInline(span.spans, key, context)}
           </Text>
         );
       case "image":
@@ -758,10 +771,13 @@ function renderInline(
         // to onRevealFile on native); unsafe schemes render as inert text.
         const web = Platform.OS === "web";
         const target = classifyMarkdownLink(span.href);
-        if (target.kind === "unsafe") {
+        // An auto-linked URL in the label must never override the outer destination.
+        if (prompt && context.inLink) return renderInline(span.spans, key, context);
+        const label = renderInline(span.spans, key, { styles, prompt, cwd: null, inLink: true });
+        if (target.kind === "unsafe" || (prompt && target.kind === "file")) {
           return (
             <Text key={key} selectable>
-              {renderInline(span.spans, styles, key)}
+              {label}
             </Text>
           );
         }
@@ -780,7 +796,7 @@ function renderInline(
               }}
               style={styles.link}
             >
-              {renderInline(span.spans, styles, key)}
+              {label}
             </Text>
           );
         }
@@ -796,7 +812,7 @@ function renderInline(
             }}
             style={styles.link}
           >
-            {renderInline(span.spans, styles, key)}
+            {label}
           </Text>
         );
       }

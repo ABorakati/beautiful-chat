@@ -453,6 +453,39 @@ test("assistant transformer leaves Mermaid diagrams to the native host", async (
   }
 });
 
+test("User Markdown is opt-in, survives switching renderers, and leaves timeline data intact", async () => {
+  const server = host({ preferences: { enhancedUserBubble: true } });
+  const h = harness("web");
+  const cleanup = h.contribute(server.rpc);
+  await new Promise(setImmediate);
+  const p = h.preferences;
+  const transform = (item) => h.transformers.get("omp-enhanced-user-message").transform({ item });
+  const text = "## Review\n\n```py\n    print('**literal**')\n```\n  ";
+  const image = "data:image/png;base64,AAAA";
+  const item = { type: "user_message", text, messageId: "sent", images: [image] };
+  try {
+    assert.equal(p.getEnhancerPreferences().userMarkdown, false);
+    const before = transform(item);
+    await p.updateEnhancerPreferences({ userMarkdown: true, assistantMarkdown: false });
+    assert.deepEqual(transform(item), before);
+    assert.deepEqual(before.items[0].data, { text, messageId: "sent", images: [image] });
+    assert.equal(transform({ ...item, text: "" }).items[0].data.images[0], image);
+    assert.equal(transform({ type: "user_message", text, attachments: [{ type: "file" }] }), undefined);
+    await p.updateEnhancerPreferences({ enhancedUserBubble: false });
+    assert.equal(transform(item), undefined);
+    const next = harness("android").preferences;
+    await next.initializeEnhancerPreferences(server.rpc);
+    assert.equal(next.getEnhancerPreferences().userMarkdown, true);
+    assert.equal(next.getEnhancerPreferences().assistantMarkdown, false);
+    await next.updateEnhancerPreferences({ enhancedUserBubble: true });
+    assert.equal(next.getEnhancerPreferences().userMarkdown, true);
+    await next.resetEnhancerPreferences();
+    assert.equal(next.getEnhancerPreferences().userMarkdown, false);
+  } finally {
+    cleanup();
+  }
+});
+
 test("userBubbleVariant defaults to glass and persists all four variants", async () => {
   const server = host();
   const first = harness("web").preferences;

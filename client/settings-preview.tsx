@@ -85,9 +85,10 @@ export function SettingsPreview({
       <View style={styles.conversation}>
         {preferences.enhancedUserBubble ? (
           <UserMessage
-            text="Use clear text and keep the code easy to read."
+            text="Review **readability** in `theme.ts` and suggest improvements."
             tokens={tokens}
             foldAfterLines={preferences.promptFoldLimit}
+            markdown={preferences.userMarkdown}
             variant={preferences.userBubbleVariant}
           />
         ) : (

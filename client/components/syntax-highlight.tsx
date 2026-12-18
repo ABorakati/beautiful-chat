@@ -22,6 +22,8 @@ interface SyntaxHighlightProps {
   filename?: string;
   filePath?: string;
   compact?: boolean;
+  /** Use only the built-in tokeniser, without sending prompt code to the daemon. */
+  localOnly?: boolean;
   /** Shows the file in the machine's own file manager. Omitted: plain label. */
   onRevealFile?: () => void;
   /** A block longer than this many lines folds to a preview. Omitted or zero: never. */
@@ -481,6 +483,7 @@ export function SyntaxHighlightBlock({
   filename,
   filePath = filename,
   compact = false,
+  localOnly = false,
   onRevealFile,
   foldAfterLines = 0,
 }: SyntaxHighlightProps) {
@@ -519,7 +522,7 @@ export function SyntaxHighlightBlock({
     filename,
     dark: tokens.isDark,
     diffBodyCode,
-  });
+  }, !localOnly);
   const shikiLines = highlightResult?.lines;
   const diffBodyLines = highlightResult?.diffLines;
 
