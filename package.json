@@ -1,6 +1,6 @@
 {
   "name": "beautiful-chat",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "description": "Paseo plugin: a beautiful chat for OMP tools, reasoning, prompts, and tasks",
   "license": "MIT",
