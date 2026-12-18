@@ -168,3 +168,93 @@ export function Glow({ children, color, size, active = true, durationMs = 1800 }
     </View>
   );
 }
+
+/**
+ * Spring configuration for the Expressive Jelly Pop-In on newly sent user
+ * messages: launches upward out of the composer bar with decoupled
+ * squash-and-stretch springs on `scaleX` and `scaleY` (no tilt).
+ */
+export const PROMPT_POP_IN_SPRING = {
+  fadeMs: 70,
+  translateY: { from: 76, stiffness: 310, damping: 14.09, mass: 1 },
+  scaleX: { from: 0.76, stiffness: 340, damping: 12.54, mass: 1 },
+  scaleY: { from: 0.56, stiffness: 260, damping: 9.67, mass: 1 },
+} as const;
+
+function prefersReducedMotion(): boolean {
+  if (Platform.OS !== "web") return false;
+  const g = globalThis as typeof globalThis & {
+    matchMedia?: (query: string) => { matches?: boolean };
+  };
+  try {
+    return Boolean(g.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Returns an `Animated` style that pops a newly sent prompt bubble out of the
+ * composer on mount. Inactive or reduced-motion renders return `undefined` so
+ * historical messages pay zero animation overhead.
+ */
+export function usePromptPopIn(
+  active: boolean,
+  origin: "bottom-right" | "bottom" = "bottom-right",
+) {
+  const shouldAnimate = useRef(active && !prefersReducedMotion()).current;
+  const opacity = useRef(new Animated.Value(shouldAnimate ? 0 : 1)).current;
+  const translateY = useRef(
+    new Animated.Value(shouldAnimate ? PROMPT_POP_IN_SPRING.translateY.from : 0),
+  ).current;
+  const scaleX = useRef(
+    new Animated.Value(shouldAnimate ? PROMPT_POP_IN_SPRING.scaleX.from : 1),
+  ).current;
+  const scaleY = useRef(
+    new Animated.Value(shouldAnimate ? PROMPT_POP_IN_SPRING.scaleY.from : 1),
+  ).current;
+
+  useEffect(() => {
+    if (!shouldAnimate) return;
+    const animation = Animated.parallel([
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: PROMPT_POP_IN_SPRING.fadeMs,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver,
+      }),
+      Animated.spring(translateY, {
+        toValue: 0,
+        stiffness: PROMPT_POP_IN_SPRING.translateY.stiffness,
+        damping: PROMPT_POP_IN_SPRING.translateY.damping,
+        mass: PROMPT_POP_IN_SPRING.translateY.mass,
+        useNativeDriver,
+      }),
+      Animated.spring(scaleX, {
+        toValue: 1,
+        stiffness: PROMPT_POP_IN_SPRING.scaleX.stiffness,
+        damping: PROMPT_POP_IN_SPRING.scaleX.damping,
+        mass: PROMPT_POP_IN_SPRING.scaleX.mass,
+        useNativeDriver,
+      }),
+      Animated.spring(scaleY, {
+        toValue: 1,
+        stiffness: PROMPT_POP_IN_SPRING.scaleY.stiffness,
+        damping: PROMPT_POP_IN_SPRING.scaleY.damping,
+        mass: PROMPT_POP_IN_SPRING.scaleY.mass,
+        useNativeDriver,
+      }),
+    ]);
+    animation.start();
+    return () => {
+      animation.stop();
+    };
+  }, [shouldAnimate, opacity, translateY, scaleX, scaleY]);
+
+  if (!shouldAnimate) return undefined;
+  return {
+    opacity,
+    transformOrigin: origin === "bottom" ? "50% 100%" : "100% 100%",
+    transform: [{ translateY }, { scaleX }, { scaleY }],
+  };
+}

@@ -32,6 +32,7 @@ export const preferenceOverridesSchema = z.object({
   pointerGlow: boolean,
   enhancedUserBubble: boolean,
   userBubbleVariant: optional(z.enum(["panel", "accent", "glass", "rail"])),
+  promptPopIn: boolean,
   selectionActions: boolean,
   confirmOpenPath: boolean,
   assistantMarkdown: boolean,

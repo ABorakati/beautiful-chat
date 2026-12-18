@@ -433,6 +433,32 @@ export interface LiveUserMessagePayload {
  * so its footer is omitted rather than filled with the current session total.
  */
 const LIVE_WINDOW_MS = 5 * 60 * 1000;
+const FRESH_PROMPT_POP_WINDOW_MS = 5_000;
+const MAX_POPPED_PROMPT_KEYS = 400;
+const poppedPromptKeys = new Set<string>();
+
+/**
+ * Decides whether a prompt bubble should play the composer-launch pop-in on
+ * mount. Only freshly sent prompts qualify, and each key is recorded so scroll
+ * virtualization or re-renders never replay the entrance.
+ */
+export function shouldPopPrompt(
+  key: string,
+  timestampMs: number,
+  enabled: boolean,
+  now = Date.now(),
+): boolean {
+  if (!enabled) return false;
+  if (poppedPromptKeys.has(key)) return false;
+  const ageMs = now - timestampMs;
+  if (ageMs < -5_000 || ageMs > FRESH_PROMPT_POP_WINDOW_MS) return false;
+  if (poppedPromptKeys.size >= MAX_POPPED_PROMPT_KEYS) {
+    const oldest = poppedPromptKeys.values().next().value;
+    if (oldest !== undefined) poppedPromptKeys.delete(oldest);
+  }
+  poppedPromptKeys.add(key);
+  return true;
+}
 
 export function LiveUserMessageRenderer({
   item,
@@ -452,6 +478,13 @@ export function LiveUserMessageRenderer({
   const observedLive = useMemo(
     () => Date.now() - timestamp.getTime() < LIVE_WINDOW_MS,
     [timestamp],
+  );
+  const promptKey = `${agentId}:${item.data.messageId ?? item.data.clientMessageId ?? timestamp.getTime()}`;
+  const animateEntrance = useMemo(
+    () => shouldPopPrompt(promptKey, timestamp.getTime(), preferences.promptPopIn),
+    // Evaluate once on mount for this prompt key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [promptKey],
   );
 
   const snapshot = useAgent(agentId, (agent) => ({
@@ -512,6 +545,7 @@ export function LiveUserMessageRenderer({
           pending={running && !frozen}
           foldAfterLines={preferences.promptFoldLimit}
           variant={preferences.userBubbleVariant}
+          animateEntrance={animateEntrance}
         />
       )}
       <ChecklistFeed agentId={agentId} />

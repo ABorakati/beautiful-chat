@@ -111,6 +111,8 @@ export interface EnhancerPreferences {
   enhancedUserBubble: boolean;
   /** Which surface style the enhanced prompt bubble uses. */
   userBubbleVariant: UserBubbleVariantPreference;
+  /** Play a springy composer-launch pop-in animation on newly sent prompt bubbles. */
+  promptPopIn: boolean;
   /**
    * The Copy / Add to chat bar that follows a highlight. Web and desktop only:
    * iOS and Android route selection through the platform's own menu, which the
@@ -176,6 +178,7 @@ export const DEFAULT_PREFERENCES: Readonly<EnhancerPreferences> = {
   pointerGlow: true,
   enhancedUserBubble: true,
   userBubbleVariant: "glass",
+  promptPopIn: true,
   selectionActions: true,
   confirmOpenPath: true,
   assistantMarkdown: true,

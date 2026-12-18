@@ -799,6 +799,13 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
               onChange={(userBubbleVariant) => updateEnhancerPreferences({ userBubbleVariant })}
               tokens={tokens}
             />
+            <ToggleRow
+              title="Pop-in animation"
+              description="Launch newly sent prompt bubbles out of the composer with a springy wobble. Requires Enhanced prompt bubble."
+              value={preferences.promptPopIn}
+              onChange={(promptPopIn) => updateEnhancerPreferences({ promptPopIn })}
+              tokens={tokens}
+            />
             <ChoiceRow<`${PromptFoldLimit}`>
               title="Long prompts"
               description="Fold long prompts to their first eight lines and keep the whole text for Copy. Paseo's own bubble does not fold."

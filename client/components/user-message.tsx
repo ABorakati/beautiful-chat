@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from "react";
-import { View, Text, Pressable, StyleSheet, Image } from "react-native";
+import { Animated, View, Text, Pressable, StyleSheet, Image } from "react-native";
 import type { ImageStyle, TextStyle, ViewStyle } from "react-native";
 import { CopyFallbackDialog, copyTouchTarget, useCopyText } from "./copy-feedback";
 import { frosted } from "./frosted";
 import { glowing } from "./glow";
 import { Glyph } from "./glyph";
-import { Pop } from "./motion";
+import { Pop, usePromptPopIn } from "./motion";
 import { radius, withAlpha } from "./theme-tokens";
 import type { ExtendedThemeTokens } from "./theme-tokens";
 import { selectableSurface, unselectable } from "./selection";
@@ -44,6 +44,8 @@ interface UserMessageProps {
   foldAfterLines?: number;
   /** Visual style of the user prompt surface. Defaults to `"glass"`. */
   variant?: UserBubbleVariant;
+  /** Play the composer-launch spring pop-in animation on mount. */
+  animateEntrance?: boolean;
 }
 
 /** How many lines a folded prompt keeps in view. */
@@ -131,6 +133,7 @@ export function UserMessage({
   pending = false,
   foldAfterLines = 0,
   variant = "glass",
+  animateEntrance = false,
 }: UserMessageProps) {
   const { copied, handleCopy, fallbackText, setFallbackText } = useCopyText(text);
   const [unfolded, setUnfolded] = useState(false);
@@ -138,6 +141,12 @@ export function UserMessage({
   const folded = foldable && !unfolded;
   const showUsage = hasAnyUsage(usage);
   const styles = useUserMessageStyles(tokens, variant);
+  const popInStyle = usePromptPopIn(
+    animateEntrance,
+    variant === "rail" ? "bottom" : "bottom-right",
+  );
+  const Container = popInStyle ? Animated.View : View;
+  const containerStyle = popInStyle ? [styles.container, popInStyle] : styles.container;
 
   const copyControl = (
     <Pressable
@@ -229,9 +238,9 @@ export function UserMessage({
   // Variant 1: "panel" — sibling to ToolCallout & SystemCard, with frosted header + body + usage footer.
   if (variant === "panel") {
     return (
-      <View
+      <Container
         {...surfaceProps(frosted, glowing(tokens.isDark), selectionSurface)}
-        style={styles.container}
+        style={containerStyle}
       >
         <CopyFallbackDialog
           text={fallbackText}
@@ -256,16 +265,16 @@ export function UserMessage({
         </View>
         <View style={styles.panelBody}>{promptContent}</View>
         {showUsage ? <View style={styles.panelFooter}>{usageFigures}</View> : null}
-      </View>
+      </Container>
     );
   }
 
   // Variant 2: "accent" — single unified accent-tinted frosted card (matches active wait/eval cards).
   if (variant === "accent") {
     return (
-      <View
+      <Container
         {...surfaceProps(frosted, glowing(tokens.isDark), selectionSurface)}
-        style={styles.container}
+        style={containerStyle}
       >
         <CopyFallbackDialog
           text={fallbackText}
@@ -290,16 +299,16 @@ export function UserMessage({
           {promptContent}
           {showUsage ? <View style={styles.accentUsageRow}>{usageFigures}</View> : null}
         </View>
-      </View>
+      </Container>
     );
   }
 
   // Variant 3: "glass" — minimal text-first floating frosted bubble with quiet metadata footer.
   if (variant === "glass") {
     return (
-      <View
+      <Container
         {...surfaceProps(frosted, glowing(tokens.isDark), selectionSurface)}
-        style={styles.container}
+        style={containerStyle}
       >
         <CopyFallbackDialog
           text={fallbackText}
@@ -325,15 +334,15 @@ export function UserMessage({
             {copyControl}
           </View>
         </View>
-      </View>
+      </Container>
     );
   }
 
   // Variant 4: "rail" — full-width editorial prompt panel with a left accent rail.
   return (
-    <View
+    <Container
       {...surfaceProps(frosted, glowing(tokens.isDark), selectionSurface)}
-      style={styles.container}
+      style={containerStyle}
     >
       <CopyFallbackDialog
         text={fallbackText}
@@ -360,7 +369,7 @@ export function UserMessage({
         </View>
         {promptContent}
       </View>
-    </View>
+    </Container>
   );
 }
 
