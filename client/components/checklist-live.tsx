@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 import type { ViewProps } from "react-native";
 import { usePaseo } from "@getpaseo/plugin/client";
-import type { PaseoApi, PaseoAgentTimelineSubscription } from "@getpaseo/client";
+import type { PluginPaseoApi } from "@getpaseo/plugin/client";
+
+type PaseoApi = PluginPaseoApi;
+type PaseoAgentTimelineSubscription = ReturnType<
+  ReturnType<PluginPaseoApi["agents"]["ref"]>["timeline"]["subscribe"]
+>;
 import type { TaskItemData, TaskListData } from "../../shared/contracts";
 import { useEnhancerPreferences } from "../preferences";
 

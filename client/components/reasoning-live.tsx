@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { usePaseo } from "@getpaseo/plugin/client";
-import type { PaseoApi, PaseoAgentTimelineSubscription } from "@getpaseo/client";
+import type { PluginPaseoApi } from "@getpaseo/plugin/client";
+
+type PaseoApi = PluginPaseoApi;
+type PaseoAgentTimelineSubscription = ReturnType<
+  ReturnType<PluginPaseoApi["agents"]["ref"]>["timeline"]["subscribe"]
+>;
 import { useEnhancerPreferences } from "../preferences";
 
 export interface ReasoningFeedEntry {
