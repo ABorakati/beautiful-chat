@@ -1,5 +1,6 @@
 import { open, stat, type FileHandle } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { revealPathRpc, stripSelector } from "./shared/file-rpc";
 import { type HighlightLine, type HighlightToken, highlightRpc } from "./shared/highlight-rpc";
@@ -9,11 +10,11 @@ import { openWithShell, revealWithShell } from "./server/path-launcher";
 import { enforceOpenPolicy, inspectOpenTarget, resolveOpenPath } from "./server/path-open-policy";
 
 /**
- * Image types worth inlining, and the mime each one needs in its data URI.
+ * Image types worth previewing, and the mime each one reports.
  *
- * The list is an allowlist rather than a sniff: the client hands this path
- * straight to an `<img>`, so a file that is not one of these must not become a
- * data URI at all.
+ * The list is an allowlist rather than a sniff: the host reads whatever URI
+ * this returns, so a file that is not one of these must not be handed out at
+ * all.
  */
 const IMAGE_MIMES: Record<string, string> = {
   png: "image/png",
@@ -28,9 +29,8 @@ const IMAGE_MIMES: Record<string, string> = {
 };
 
 /**
- * A data URI travels through the RPC as base64 in a JSON string, so the wire
- * cost is about a third above the file itself. Past this the thumbnail is not
- * worth the message, and the card reports the size instead of drawing it.
+ * The host decodes and draws the picture on every mount. Past this it is not
+ * worth the cost, and the card reports the size instead of drawing it.
  */
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 
@@ -449,7 +449,7 @@ export default function contribute(server: PluginServerContext) {
   });
 
   server.handle(imageRpc, async (input) => {
-    const empty = { dataUri: null, mime: null, width: null, height: null, bytes: null };
+    const empty = { uri: null, mime: null, width: null, height: null, bytes: null };
     const requested = stripSelector(input.path);
     if (!requested) return { ...empty, error: "No path" };
 
@@ -479,13 +479,12 @@ export default function contribute(server: PluginServerContext) {
         };
       }
 
-      const bytes = await handle.readFile();
       return {
-        dataUri: `data:${mime};base64,${bytes.toString("base64")}`,
+        uri: pathToFileURL(target).href,
         mime,
         width: size?.width ?? null,
         height: size?.height ?? null,
-        bytes: bytes.length,
+        bytes: entry.size,
         error: null,
       };
     } catch (error) {

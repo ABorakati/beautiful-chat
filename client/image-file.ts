@@ -5,7 +5,7 @@ import { imageRpc } from "../shared/image-rpc";
 
 /** What the daemon side could tell the client about one image file. */
 export interface ImageFile {
-  dataUri: string | null;
+  uri: string | null;
   width: number | null;
   height: number | null;
   bytes: number | null;
@@ -63,7 +63,7 @@ export function useImageFile(path: string | undefined, cwd: string | null): Imag
       .then((result) => {
         if (cancelled) return;
         setFile({
-          dataUri: result.dataUri,
+          uri: result.uri,
           width: result.width,
           height: result.height,
           bytes: result.bytes,
@@ -73,7 +73,7 @@ export function useImageFile(path: string | undefined, cwd: string | null): Imag
       .catch((error: unknown) => {
         if (cancelled) return;
         setFile({
-          dataUri: null,
+          uri: null,
           width: null,
           height: null,
           bytes: null,

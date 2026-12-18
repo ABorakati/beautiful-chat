@@ -5,7 +5,7 @@ const IMAGE_URL = /^https?:\/\/\S+\.(?:png|jpe?g|gif|webp|avif|bmp|svg)(?:\?\S*)
 const ATTACHMENT_KEYS = new Set(["images", "attachments", "content", "blocks", "parts"]);
 
 export interface PromptImages {
-  /** Everything renderable as an `<Image>` source. */
+  /** Every image source Paseo's markdown renderer can draw. */
   readonly uris: string[];
   /**
    * True when the message clearly carries an attachment that could not be
