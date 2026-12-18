@@ -263,11 +263,13 @@ function Toggle({
   value,
   onChange,
   label,
+  disabled,
   tokens,
 }: {
   value: boolean;
   onChange(next: boolean): void;
   label: string;
+  disabled?: boolean;
   tokens: ExtendedThemeTokens;
 }) {
   const position = useRef(new Animated.Value(value ? 1 : 0)).current;
@@ -286,7 +288,8 @@ function Toggle({
       accessibilityRole="switch"
       // React Native Web needs the ARIA attribute as well as accessibilityState.
       aria-checked={value}
-      accessibilityState={{ checked: value }}
+      accessibilityState={{ checked: value, disabled }}
+      disabled={disabled}
       accessibilityLabel={label}
       onPress={() => onChange(!value)}
       style={styles.toggleTarget}
@@ -320,6 +323,7 @@ function ToggleRow({
   chip,
   value,
   onChange,
+  disabled,
   tokens,
 }: {
   title: string;
@@ -327,12 +331,13 @@ function ToggleRow({
   chip?: string;
   value: boolean;
   onChange(next: boolean): void;
+  disabled?: boolean;
   tokens: ExtendedThemeTokens;
 }) {
   return (
-    <View style={[styles.row, styles.toggleRow, { borderTopColor: tokens.borderSubtle }]}>
-      <SettingText title={title} description={description} chip={chip} tokens={tokens} />
-      <Toggle value={value} onChange={onChange} label={title} tokens={tokens} />
+    <View style={[styles.row, styles.toggleRow, { borderTopColor: tokens.borderSubtle }, disabled && styles.disabled]}>
+      <SettingText title={title} description={description} chip={disabled ? "Disabled" : chip} tokens={tokens} />
+      <Toggle value={value} onChange={onChange} label={title} disabled={disabled} tokens={tokens} />
     </View>
   );
 }
@@ -779,6 +784,14 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
               description="Paseo removes pasted images before the plugin receives a prompt. Disable this setting for Paseo's bubble with images. On iOS, the bubble cannot be selected by dragging; use Copy, or disable this setting."
               value={preferences.enhancedUserBubble}
               onChange={(enhancedUserBubble) => updateEnhancerPreferences({ enhancedUserBubble })}
+              tokens={tokens}
+            />
+            <ToggleRow
+              title="User Markdown"
+              description="Format sent prompts with headings, lists and code. Copy prompt keeps the original Markdown."
+              value={preferences.userMarkdown}
+              disabled={!preferences.enhancedUserBubble}
+              onChange={(userMarkdown) => updateEnhancerPreferences({ userMarkdown })}
               tokens={tokens}
             />
             <ChoiceRow<UserBubbleVariantPreference>

@@ -112,6 +112,8 @@ export interface EnhancerPreferences {
    * hands prompts back to the host, whose own bubble still shows them.
    */
   enhancedUserBubble: boolean;
+  /** Format sent prompts without changing their source or the assistant's renderer. */
+  userMarkdown: boolean;
   /** Which surface style the enhanced prompt bubble uses. */
   userBubbleVariant: UserBubbleVariantPreference;
   /** Play a springy composer-launch pop-in animation on newly sent prompt bubbles. */
@@ -181,6 +183,7 @@ export const DEFAULT_PREFERENCES: Readonly<EnhancerPreferences> = {
   lineSpacing: "compact",
   pointerGlow: true,
   enhancedUserBubble: true,
+  userMarkdown: false,
   userBubbleVariant: "glass",
   promptPopIn: true,
   selectionActions: true,

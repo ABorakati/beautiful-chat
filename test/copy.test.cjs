@@ -9,9 +9,10 @@ const ts = require("typescript");
 // Run the actual components/handlers, with native primitives and hooks supplied
 // by a tiny host. No navigator exists: a native copy must go through the SDK.
 function harness(file, name, copyText, platform = "ios", scale = 1) {
-  const state = [], timers = new Map(), cleanups = [], calls = [], toasts = [];
+  const state = [], timers = new Map(), cleanups = [], calls = [], toasts = [], highlights = [];
   let cursor = 0, timerId = 0;
   const react = {
+    Component: require("react").Component,
     useState(initial) {
       const i = cursor++;
       if (!(i in state)) state[i] = initial;
@@ -49,7 +50,8 @@ function harness(file, name, copyText, platform = "ios", scale = 1) {
       if (id === "./copy-feedback" || id === "./native-diagram") return load(resolve(dirname(filename), id + ".tsx"));
       if (id === "./theme-tokens" || id === "../theme-tokens") return { radius: {}, withAlpha: value => value };
       if (id === "./parse") return load(resolve(dirname(filename), "parse.ts"));
-      if (id === "../highlight") return { useHighlightedLines: () => null };
+      if (id === "../highlight") return load("client/highlight.ts");
+      if (id === "@getpaseo/plugin/client") return { useRpc: () => async input => { highlights.push(input.code); } };
       if (id.startsWith(".")) return new Proxy({}, { get: (_, key) => key === "usePromptPopIn" ? () => undefined : key === "surfaceProps" || key === "glowing" || key === "detectFileType" ? () => ({}) : key });
       return createRequire(filename)(id);
     };
@@ -68,10 +70,14 @@ function harness(file, name, copyText, platform = "ios", scale = 1) {
   function nodes(tree, predicate) {
     if (!tree || typeof tree !== "object") return [];
     if (Array.isArray(tree)) return tree.flatMap(t => nodes(t, predicate));
+    if (tree.type?.prototype?.isReactComponent) {
+      const instance = new tree.type(tree.props);
+      return predicate(tree) ? [tree] : nodes(instance.render(), predicate);
+    }
     if (typeof tree.type === "function") return nodes(tree.type(tree.props), predicate);
     return [...(predicate(tree) ? [tree] : []), ...nodes(tree.props?.children, predicate)];
   }
-  return { render, nodes, calls, toasts, text, props, timers, cleanups };
+  return { render, nodes, calls, toasts, text, props, timers, cleanups, highlights };
 }
 
 const components = [
@@ -175,6 +181,60 @@ for (const [file, name, label] of components) {
   }
 }
 
+
+test("local-only code skips the highlight RPC and still copies the entire block", async () => {
+  const h = harness("client/components/syntax-highlight.tsx", "SyntaxHighlightBlock", async () => {});
+  h.props.localOnly = true;
+  await h.nodes(h.render(), n => n.props.accessibilityLabel === "Copy code")[0].props.onPress();
+  assert.deepEqual(h.calls, [h.text]);
+  assert.deepEqual(h.highlights, []);
+  h.props.localOnly = false;
+  h.render();
+  assert.deepEqual(h.highlights, [h.text]);
+});
+
+test("User Markdown folds the source, expands the whole fence and always copies the prompt", async () => {
+  for (const variant of ["panel", "accent", "glass", "rail"]) {
+    const h = harness("client/components/user-message.tsx", "UserMessage", async () => {});
+    const text = "# Task\n```py\n" + "    print('**literal**')\n".repeat(17) + "```\n  ";
+    Object.assign(h.props, { text, variant, images: ["data:image/png;base64,AAAA"] });
+    const markdown = tree => h.nodes(tree, n => n.type === "MarkdownView");
+    assert.equal(markdown(h.render()).length, 0);
+    Object.assign(h.props, { markdown: true, foldAfterLines: 15 });
+    for (const folded of [true, false, true]) {
+      const tree = h.render();
+      const preview = h.nodes(tree, n => n.props.numberOfLines === 8);
+      assert.equal(preview.length, folded ? 1 : 0);
+      if (folded) assert.equal(preview[0].props.children, text);
+      assert.equal(markdown(tree).length, folded ? 0 : 1);
+      if (!folded) {
+        assert.equal(markdown(tree)[0].props.text, text);
+        assert.equal(markdown(tree)[0].props.prompt, true);
+      }
+      assert.equal(h.nodes(tree, n => n.type === "Image").length, 1);
+      await h.nodes(tree, n => n.props.accessibilityLabel === "Copy prompt")[0].props.onPress();
+      h.nodes(tree, n => n.props.accessibilityState?.expanded === !folded)[0].props.onPress();
+    }
+    assert.deepEqual(h.calls, [text, text, text]);
+    h.props.text = "";
+    assert.equal(markdown(h.render()).length, 0);
+    assert.equal(h.nodes(h.render(), n => n.type === "Image").length, 1);
+  }
+});
+
+test("a prompt render error falls back to selectable source and leaves Copy prompt available", async () => {
+  const h = harness("client/components/user-message.tsx", "UserMessage", async () => {});
+  h.props.markdown = true;
+  const tree = h.render();
+  const boundary = h.nodes(tree, n => n.type?.getDerivedStateFromError)[0];
+  const instance = new boundary.type(boundary.props);
+  instance.state = boundary.type.getDerivedStateFromError(new Error("Bad block"));
+  const fallback = instance.render();
+  assert.equal(fallback.props.selectable, true);
+  assert.equal(fallback.props.children, h.text);
+  await h.nodes(tree, n => n.props.accessibilityLabel === "Copy prompt")[0].props.onPress();
+  assert.deepEqual(h.calls, [h.text]);
+});
 
 for (const [file, name] of components) {
   test(`${name}: Large and XL enlarge visible text and line heights without enlarging icons`, () => {

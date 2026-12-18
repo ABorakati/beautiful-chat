@@ -57,6 +57,7 @@ function renderMarkdown(
   markdown,
   {
     platform = "web",
+    prompt = false,
     cwd = "/workspace/project",
     onRevealFile,
     menuAvailable = true,
@@ -102,6 +103,7 @@ function renderMarkdown(
       },
     },
     "./markdown-image": { MarkdownImage: "MarkdownImage" },
+    "./host-markdown": { HostMarkdown: "HostMarkdown" },
   });
 
   const tokens = new Proxy(
@@ -140,6 +142,7 @@ function renderMarkdown(
   const tree = expand(
     MarkdownView({
       text: markdown,
+      prompt,
       tokens,
       variant: "document",
       cwd,
@@ -149,6 +152,74 @@ function renderMarkdown(
 
   return { tree, findAll, textOf, openedExternal, menuCalls, revealed };
 }
+
+test("prompt Markdown keeps line breaks, tasks and literal code without a second fold", () => {
+  const code = 'if ready:\n    print("**literal**")';
+  const source = [
+    "## Review", "", "First line", "a_b.txt", "", "- [x] Done", "- [ ] Next",
+    "", "> Read", "> carefully", "", "1. Copy", "2. Paste", "", "```python", code, "```",
+  ].join("\n");
+  const { tree, findAll, textOf } = renderMarkdown(source, { prompt: true });
+  assert.match(textOf(tree), /First line\na_b\.txt/);
+  assert.match(textOf(tree), /Read\ncarefully/);
+  assert.deepEqual(findAll(tree, n => n.type === "Glyph").map(n => n.props.name), ["CheckCircle", "Circle"]);
+  const blocks = findAll(tree, n => n.type === "SyntaxHighlightBlock");
+  assert.equal(blocks.length, 1);
+  assert.equal(blocks[0].props.code, code);
+  assert.equal(blocks[0].props.foldAfterLines, 0);
+  assert.equal(blocks[0].props.localOnly, true);
+  const reply = renderMarkdown(source);
+  assert.match(textOf(reply.tree), /First line a_b\.txt/);
+  assert.equal(findAll(reply.tree, n => n.type === "SyntaxHighlightBlock")[0].props.localOnly, false);
+});
+
+test("a URL in a prompt link label cannot override its destination", () => {
+  const label = "https://example.org/label";
+  const url = "https://example.org/destination";
+  for (const platform of ["web", "ios", "android"]) {
+    const h = renderMarkdown(`[**${label}**](${url}) [${label}](./notes.md) [${label}](javascript:void(0))`, { prompt: true, platform });
+    const links = h.findAll(h.tree, n => n.props.onPress || n.props.href);
+    assert.equal(links.length, 1);
+    assert.equal(h.textOf(links[0]), label);
+    links[0].props.onPress({ preventDefault() {} });
+    assert.deepEqual(h.openedExternal, [url]);
+  }
+});
+
+test("sent prompts preserve network paths, empty tasks and indented code", () => {
+  const path = String.raw`\\fileserver\team\notes.md`;
+  const code = '    print("**literal**")';
+  const h = renderMarkdown([path, "", code, "", "- [x]", "- [ ]"].join("\n"), { prompt: true });
+  const text = h.textOf(h.tree);
+  assert.ok(text.includes(path));
+  assert.ok(text.includes(code));
+  assert.deepEqual(h.findAll(h.tree, n => n.type === "Glyph").map(n => n.props.name), ["CheckCircle", "Circle"]);
+});
+
+test("prompt Markdown never loads images, delegates math or opens a file, even in nested spans", () => {
+  const image = '![alt](https://example.org/a.png "title")';
+  const source = [
+    image, "![local](file:///images/sample.png)", "<b>literal</b>", '<img src="https://example.org/x.png">', "",
+    "**[local](./notes.md)** `/docs/a.md` [bad](javascript:alert(1)) [guide](https://example.org/)",
+    "", "- $x$ ![alt](./x.png)", "", "> $x$ [data](data:text/html,hi)", "", "$$x^2$$",
+    "", "```open", "**still literal**",
+  ].join("\n");
+  for (const platform of ["web", "android", "ios"]) {
+    const h = renderMarkdown(source, { prompt: true, platform });
+    const text = h.textOf(h.tree);
+    for (const literal of [image, "![local](file:///images/sample.png)", "<b>literal</b>", "$x$", "$$x^2$$", "```open\n**still literal**"]) {
+      assert.ok(text.includes(literal), literal);
+    }
+    assert.equal(h.findAll(h.tree, n => ["MarkdownImage", "HostMarkdown"].includes(n.type)).length, 0);
+    assert.deepEqual(h.openedExternal, []);
+    const links = h.findAll(h.tree, n => n.props.onPress || n.props.href || n.props.dataSet?.bcpath);
+    assert.deepEqual(links.map(h.textOf), ["guide"]);
+    links[0].props.onPress({ preventDefault() {} });
+    assert.deepEqual(h.openedExternal, ["https://example.org/"]);
+    assert.deepEqual(h.menuCalls, []);
+    assert.deepEqual(h.revealed, []);
+  }
+});
 
 test("classifyMarkdownLink: external http, https, and mailto URLs", () => {
   assert.deepEqual(classifyMarkdownLink("https://example.com/docs?q=1"), {

@@ -81,6 +81,9 @@ const TRAILING_SPACE_RE = /[ \t]+$/;
 const ESCAPABLE_RE = /[!-\/:-@\[-`{-~]/;
 // Sticky, so a candidate is tested in place instead of slicing the line.
 const URL_RE = /(?:https?:\/\/|www\.)[^\s<>()[\]]+/y;
+// A pasted HTML attribute is source text, not an automatic link.
+const HTML_TAG_RE = /<\/?[a-z][\w-]*(?=[\s/>])(?:[^"'<>]|"[^"]*"|'[^']*')*>/iy;
+const INDENTED_CODE_RE = /^(?: {4}|\t)/;
 
 // A path candidate: a Windows drive, UNC share, home prefix, rooted slash, or a
 // relative run of POSIX/Windows segments, followed by a body that excludes the
@@ -101,8 +104,13 @@ const WIDE_BREAK_RE = /[\u3000-\u303f\uff01-\uff0f\uff1a-\uff20\uff3b-\uff40\uff
 /** Two spaces, or a trailing backslash, are the author asking for a new line. */
 const HARD_BREAK_RE = /(?: {2,}|\\)$/;
 
-export function parseMarkdown(text: string, options?: { marks?: boolean }): MdBlock[] {
-  const marks = options?.marks !== false;
+interface ParseOptions {
+  marks?: boolean;
+  /** A sent prompt keeps typed line breaks and never embeds images or math. */
+  prompt?: boolean;
+}
+
+export function parseMarkdown(text: string, options: ParseOptions = {}): MdBlock[] {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   const blocks: MdBlock[] = [];
   let index = 0;
@@ -111,6 +119,14 @@ export function parseMarkdown(text: string, options?: { marks?: boolean }): MdBl
     const line = lines[index] ?? "";
     if (line.trim() === "") {
       index++;
+      continue;
+    }
+
+    // Keep a pasted, indented code block literal, including its indentation.
+    if (options.prompt && INDENTED_CODE_RE.test(line)) {
+      const start = index++;
+      while (index < lines.length && INDENTED_CODE_RE.test(lines[index] ?? "")) index++;
+      blocks.push({ kind: "plain", text: lines.slice(start, index).join("\n") });
       continue;
     }
 
@@ -131,7 +147,7 @@ export function parseMarkdown(text: string, options?: { marks?: boolean }): MdBl
       const hashes = (heading[1] ?? "#").length;
       const level = (hashes > 4 ? 4 : hashes) as MdHeadingLevel;
       const title = (heading[2] ?? "").replace(TRAILING_SPACE_RE, "");
-      blocks.push({ kind: "heading", level, spans: parseInline(title, 0, marks) });
+      blocks.push({ kind: "heading", level, spans: parseInline(title, 0, options) });
       index++;
       continue;
     }
@@ -143,21 +159,21 @@ export function parseMarkdown(text: string, options?: { marks?: boolean }): MdBl
     }
 
     if (QUOTE_RE.test(line)) {
-      index = readQuote(lines, index, blocks, marks);
+      index = readQuote(lines, index, blocks, options);
       continue;
     }
 
     if (BULLET_RE.test(line) || ORDERED_RE.test(line)) {
-      index = readList(lines, index, blocks, marks);
+      index = readList(lines, index, blocks, options);
       continue;
     }
 
     if (isTableStart(lines, index)) {
-      index = readTable(lines, index, blocks, marks);
+      index = readTable(lines, index, blocks, options);
       continue;
     }
 
-    index = readParagraph(lines, index, blocks, marks);
+    index = readParagraph(lines, index, blocks, options);
   }
 
   return blocks;
@@ -290,7 +306,7 @@ function readQuote(
   lines: string[],
   start: number,
   out: MdBlock[],
-  marks: boolean,
+  options: ParseOptions,
 ): number {
   const collected: string[] = [];
   let index = start;
@@ -314,8 +330,8 @@ function readQuote(
   let run: string[] = [];
   const flushRun = () => {
     if (run.length === 0) return;
-    const joined = joinSoft(run);
-    const spans = parseInline(joined, 0, marks);
+    const joined = options.prompt ? run.join("\n") : joinSoft(run);
+    const spans = parseInline(joined, 0, options);
     paragraphs.push(spans);
     rawParagraphs.push(hasMathSpan(spans) ? joined : undefined);
     run = [];
@@ -348,7 +364,12 @@ interface RawItem {
  * those are three different things on screen even when no blank line separates
  * them.
  */
-function readList(lines: string[], start: number, out: MdBlock[], marks: boolean): number {
+function readList(
+  lines: string[],
+  start: number,
+  out: MdBlock[],
+  options: ParseOptions,
+): number {
   const items: RawItem[] = [];
   // Each entry is the indent column of one open level, so nesting follows what
   // the author actually typed instead of assuming two spaces per level.
@@ -417,21 +438,20 @@ function readList(lines: string[], start: number, out: MdBlock[], marks: boolean
     // left text is the paragraph that follows the list.
     if (blankSeen && indentWidth(raw) < 2) break;
     if (blankSeen && startsBlock(lines, index)) break;
-    previous.text = `${previous.text} ${raw.trim()}`;
+    previous.text += (options.prompt ? "\n" : " ") + raw.trim();
     blankSeen = false;
     index++;
   }
 
   if (items.length === 0) return start + 1;
 
-  // A marker with no body is not a row. `- ` is legal markdown, and a bare
-  // marker is the ordinary tail of a streaming answer, so dropping it keeps a
-  // stray bullet out of the card instead of drawing a marker beside nothing.
+  // A bare marker is often the unfinished tail of a streaming answer. A sent
+  // prompt is complete, even when the author left a checkbox unlabelled.
   const parsed: MdListItem[] = [];
   for (const item of items) {
     const trimmed = item.text.trim();
-    const spans = parseInline(trimmed, 0, marks);
-    if (spans.length === 0) continue;
+    const spans = parseInline(trimmed, 0, options);
+    if (spans.length === 0 && !options.prompt) continue;
     const entry: MdListItem = {
       spans,
       ...(hasMathSpan(spans) ? { raw: trimmed } : {}),
@@ -492,7 +512,7 @@ function isTableStart(lines: string[], index: number): boolean {
   return parseDelimiter(delimiter) !== null;
 }
 
-function readTable(lines: string[], start: number, out: MdBlock[], marks: boolean): number {
+function readTable(lines: string[], start: number, out: MdBlock[], options: ParseOptions): number {
   let end = start;
   while (end < lines.length) {
     const line = lines[end] ?? "";
@@ -515,7 +535,7 @@ function readTable(lines: string[], start: number, out: MdBlock[], marks: boolea
     const cells = splitCells(lines[index] ?? "");
     const row: MdCell[] = [];
     for (let column = 0; column < width; column++) {
-      row.push(parseInline((cells[column] ?? "").trim(), 0, marks));
+      row.push(parseInline((cells[column] ?? "").trim(), 0, options));
     }
     // A row wider than its header keeps the overflow in the last column: a
     // half-written streaming row must not delete text it already carries.
@@ -531,7 +551,7 @@ function readTable(lines: string[], start: number, out: MdBlock[], marks: boolea
 
   out.push({
     kind: "table",
-    header: headerCells.map((cell) => parseInline(cell.trim(), 0, marks)),
+    header: headerCells.map((cell) => parseInline(cell.trim(), 0, options)),
     rows,
     align,
   });
@@ -577,7 +597,12 @@ function splitCells(line: string): string[] {
   return cells;
 }
 
-function readParagraph(lines: string[], start: number, out: MdBlock[], marks: boolean): number {
+function readParagraph(
+  lines: string[],
+  start: number,
+  out: MdBlock[],
+  options: ParseOptions,
+): number {
   const collected: string[] = [];
   let index = start;
 
@@ -590,8 +615,8 @@ function readParagraph(lines: string[], start: number, out: MdBlock[], marks: bo
   }
 
   if (collected.length === 0) return start + 1;
-  const joined = joinSoft(collected);
-  const spans = parseInline(joined, 0, marks);
+  const joined = options.prompt ? collected.join("\n") : joinSoft(collected);
+  const spans = parseInline(joined, 0, options);
   out.push({
     kind: "paragraph",
     spans,
@@ -625,7 +650,7 @@ function isWordChar(ch: string): boolean {
  * characters the author typed, so `2 * 3 * 4` and a stray `**` read as prose
  * rather than vanishing into an unfinished span.
  */
-function parseInline(src: string, depth = 0, marks = true): MdInline[] {
+function parseInline(src: string, depth: number, options: ParseOptions): MdInline[] {
   if (src === "") return [];
   if (depth >= MAX_INLINE_DEPTH) return [{ kind: "text", text: src }];
 
@@ -643,6 +668,16 @@ function parseInline(src: string, depth = 0, marks = true): MdInline[] {
   while (index < src.length) {
     const ch = src[index] ?? "";
 
+    if (options.prompt && ch === "<") {
+      HTML_TAG_RE.lastIndex = index;
+      const tag = HTML_TAG_RE.exec(src);
+      if (tag) {
+        buffer += tag[0];
+        index += tag[0].length;
+        continue;
+      }
+    }
+
     if (ch === "\\") {
       const next = src[index + 1] ?? "";
       // Inline LaTeX math: `\(...\)`
@@ -652,13 +687,15 @@ function parseInline(src: string, depth = 0, marks = true): MdInline[] {
           const tex = src.slice(index + 2, close).trim();
           if (tex.length > 0) {
             flush();
-            out.push({ kind: "math", tex, raw: src.slice(index, close + 2) });
+            const raw = src.slice(index, close + 2);
+            out.push(options.prompt ? { kind: "text", text: raw } : { kind: "math", tex, raw });
             index = close + 2;
             continue;
           }
         }
       }
-      if (ESCAPABLE_RE.test(next)) {
+      // A UNC share starts with two backslashes. Let the path scanner keep both.
+      if (ESCAPABLE_RE.test(next) && !(options.prompt && next === "\\")) {
         buffer += next;
         index += 2;
         continue;
@@ -674,7 +711,8 @@ function parseInline(src: string, depth = 0, marks = true): MdInline[] {
         if (close > index + 1) {
           const tex = src.slice(index + 1, close);
           flush();
-          out.push({ kind: "math", tex, raw: src.slice(index, close + 1) });
+          const raw = src.slice(index, close + 1);
+          out.push(options.prompt ? { kind: "text", text: raw } : { kind: "math", tex, raw });
           index = close + 1;
           continue;
         }
@@ -707,7 +745,7 @@ function parseInline(src: string, depth = 0, marks = true): MdInline[] {
         flush();
         out.push({
           kind: "strong",
-          spans: [{ kind: "emphasis", spans: parseInline(src.slice(index + 3, close), depth + 2, marks) }],
+          spans: [{ kind: "emphasis", spans: parseInline(src.slice(index + 3, close), depth + 2, options) }],
         });
         index = close + 3;
         continue;
@@ -719,7 +757,7 @@ function parseInline(src: string, depth = 0, marks = true): MdInline[] {
         flush();
         out.push({
           kind: ch === "*" ? "strong" : "strike",
-          spans: parseInline(src.slice(index + 2, close), depth + 1, marks),
+          spans: parseInline(src.slice(index + 2, close), depth + 1, options),
         });
         index = close + 2;
         continue;
@@ -730,7 +768,7 @@ function parseInline(src: string, depth = 0, marks = true): MdInline[] {
       const close = findEmphasisClose(src, index, ch);
       if (close > index + 1) {
         flush();
-        out.push({ kind: "emphasis", spans: parseInline(src.slice(index + 1, close), depth + 1, marks) });
+        out.push({ kind: "emphasis", spans: parseInline(src.slice(index + 1, close), depth + 1, options) });
         index = close + 1;
         continue;
       }
@@ -739,7 +777,7 @@ function parseInline(src: string, depth = 0, marks = true): MdInline[] {
     // `==mark==`, the highlighter convention markdown-it-mark established.
     // Both edges must touch content, so a comparison written in prose —
     // "if a == b" — keeps its equals signs instead of highlighting " b".
-    if (marks && ch === "=" && src[index + 1] === "=") {
+    if (options.marks !== false && ch === "=" && src[index + 1] === "=") {
       const close = src.indexOf("==", index + 2);
       if (
         close > index + 2 &&
@@ -749,7 +787,7 @@ function parseInline(src: string, depth = 0, marks = true): MdInline[] {
         flush();
         out.push({
           kind: "mark",
-          spans: parseInline(src.slice(index + 2, close), depth + 1, marks),
+          spans: parseInline(src.slice(index + 2, close), depth + 1, options),
         });
         index = close + 2;
         continue;
@@ -762,6 +800,11 @@ function parseInline(src: string, depth = 0, marks = true): MdInline[] {
       if (labelEnd > -1 && src[labelEnd + 1] === "(") {
         const hrefEnd = matchBracket(src, labelEnd + 1, "(", ")");
         if (hrefEnd > -1) {
+          if (options.prompt && ch === "!") {
+            buffer += src.slice(index, hrefEnd + 1);
+            index = hrefEnd + 1;
+            continue;
+          }
           const href = cleanHref(src.slice(labelEnd + 2, hrefEnd));
           const label = src.slice(open + 1, labelEnd);
           flush();
@@ -774,7 +817,7 @@ function parseInline(src: string, depth = 0, marks = true): MdInline[] {
               kind: "link",
               href,
               spans:
-                label === "" ? [{ kind: "text", text: href }] : parseInline(label, depth + 1, marks),
+                label === "" ? [{ kind: "text", text: href }] : parseInline(label, depth + 1, options),
             });
           }
           index = hrefEnd + 1;
