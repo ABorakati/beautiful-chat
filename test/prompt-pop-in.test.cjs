@@ -12,6 +12,11 @@ function loadTs(relPath, { reducedMotion = false } = {}) {
   const timingCalls = [];
 
   const react = {
+    Component: class Component {
+      constructor(props) {
+        this.props = props;
+      }
+    },
     useState: (initial) => [typeof initial === "function" ? initial() : initial, () => {}],
     useMemo: (fn) => fn(),
     useCallback: (fn) => fn,
@@ -115,6 +120,8 @@ function loadTs(relPath, { reducedMotion = false } = {}) {
       }
       if (id === "@getpaseo/plugin/client/ui") {
         return {
+          Markdown: "Markdown",
+          ScrollView: "ScrollView",
           useToast: () => ({ show() {}, error() {} }),
           useClipboard: () => ({ copy: async () => {} }),
         };

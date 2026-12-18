@@ -30,6 +30,7 @@ function harness(file, name, copyText, platform = "ios", scale = 1) {
     useToast: () => ({ show: (message, options) => toasts.push({ message, ...options }), error: message => toasts.push({ message, variant: "error" }) }),
     Modal: Object.assign(props => ({ type: "Modal", props }), { Content: "Modal.Content" }), TextInput: "SDK.TextInput",
     ScrollView: "SDK.ScrollView",
+    Markdown: "Markdown",
   };
   const cache = new Map();
   function load(path) {
@@ -50,6 +51,7 @@ function harness(file, name, copyText, platform = "ios", scale = 1) {
       if (id === "./copy-feedback" || id === "./native-diagram") return load(resolve(dirname(filename), id + ".tsx"));
       if (id === "./theme-tokens" || id === "../theme-tokens") return { radius: {}, withAlpha: value => value };
       if (id === "./parse") return load(resolve(dirname(filename), "parse.ts"));
+      if (id === "../markdown-image-source") return load("client/markdown-image-source.ts");
       if (id === "../highlight") return load("client/highlight.ts");
       if (id === "@getpaseo/plugin/client") return { useRpc: () => async input => { highlights.push(input.code); } };
       if (id.startsWith(".")) return new Proxy({}, { get: (_, key) => key === "usePromptPopIn" ? () => undefined : key === "surfaceProps" || key === "glowing" || key === "detectFileType" ? () => ({}) : key });
@@ -211,14 +213,14 @@ test("User Markdown folds the source, expands the whole fence and always copies 
         assert.equal(markdown(tree)[0].props.text, text);
         assert.equal(markdown(tree)[0].props.prompt, true);
       }
-      assert.equal(h.nodes(tree, n => n.type === "Image").length, 1);
+      assert.equal(h.nodes(tree, n => n.type === "Markdown" && n.props.children === "![Attached image](data:image/png;base64,AAAA)").length, 1);
       await h.nodes(tree, n => n.props.accessibilityLabel === "Copy prompt")[0].props.onPress();
       h.nodes(tree, n => n.props.accessibilityState?.expanded === !folded)[0].props.onPress();
     }
     assert.deepEqual(h.calls, [text, text, text]);
     h.props.text = "";
     assert.equal(markdown(h.render()).length, 0);
-    assert.equal(h.nodes(h.render(), n => n.type === "Image").length, 1);
+    assert.equal(h.nodes(h.render(), n => n.type === "Markdown" && n.props.children === "![Attached image](data:image/png;base64,AAAA)").length, 1);
   }
 });
 

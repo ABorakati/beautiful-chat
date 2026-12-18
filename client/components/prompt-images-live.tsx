@@ -362,9 +362,9 @@ export function useHydratedPromptImages(
         const cacheKey = `${cwd ?? ""}\0${source.path}`;
         try {
           const result = await loadImage({ cwd: cwd ?? "", path: source.path });
-          if (result.dataUri) {
-            cachePut(cacheKey, result.dataUri);
-            return result.dataUri;
+          if (result.uri) {
+            cachePut(cacheKey, result.uri);
+            return result.uri;
           }
         } catch {
           // Unreadable upload: omit rather than breaking the bubble.
