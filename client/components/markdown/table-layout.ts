@@ -9,6 +9,22 @@
 /** The table container's right inset, counted when columns share the card width. */
 export const TABLE_END_PADDING = 6;
 
+// Hangul, CJK ideographs, kana, fullwidth forms and emoji take about a full em,
+// close to twice the average Latin advance the column estimate is tuned for.
+const WIDE_CHAR =
+  /[\u1100-\u115F\u2E80-\u303E\u3041-\u33FF\u3400-\u4DBF\u4E00-\u9FFF\uA960-\uA97F\uAC00-\uD7A3\uD7B0-\uD7FF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]|\p{Extended_Pictographic}/u;
+
+/**
+ * Estimated advance of `text` at `size`: `ratio` per narrow character and a
+ * full em per wide one, so Korean, Chinese and Japanese cells are not measured
+ * at half their drawn width and wrapped mid-word.
+ */
+export function estimateTextWidth(text: string, size: number, ratio: number): number {
+  let width = 0;
+  for (const char of text) width += WIDE_CHAR.test(char) ? size : size * ratio;
+  return width;
+}
+
 /** Below this (at 1x textScale), a fitted column can no longer hold a readable word; scroll instead. */
 export const MIN_FIT_COLUMN = 44;
 
