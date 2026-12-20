@@ -47,6 +47,7 @@ function loadTs(relPath, mocks = {}) {
 }
 
 const {
+  estimateTextWidth,
   fitColumnWidths,
   MIN_FIT_COLUMN,
   TABLE_END_PADDING,
@@ -371,4 +372,12 @@ test("useChecklistRowMarker hashes large checklist keys and refcounts <style> ru
   assert.equal(removed.length, 0);
   cleanups[1]();
   assert.equal(removed.length, 1);
+});
+
+test("estimateTextWidth: Hangul, CJK and emoji count a full em; Latin keeps the average ratio", () => {
+  assert.equal(estimateTextWidth("abc", 10, 0.5), 15);
+  assert.equal(estimateTextWidth("자전거", 10, 0.5), 30);
+  assert.equal(estimateTextWidth("漢字かな", 10, 0.5), 40);
+  assert.equal(estimateTextWidth("🚲 bike", 10, 0.5), 10 + 5 * 5);
+  assert.equal(estimateTextWidth("이용량 YoY", 10, 0.5), 30 + 4 * 5);
 });
