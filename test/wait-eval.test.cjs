@@ -321,6 +321,17 @@ test("toolCardStartsExpanded counts wait and evalData lines accurately", () => {
   assert.equal(toolCardStartsExpanded(longEval, prefs), false);
 });
 
+test("toolCardStartsExpanded: alwaysFold folds running and failed cards but keeps questions open", () => {
+  const base = { expandWhileRunning: true, collapseTools: [], collapseLineLimit: 0, alwaysFold: false };
+  const failed = buildToolCalloutData({ name: "eval", status: "failed", detail: { type: "plain_text", label: "eval", text: "boom" } });
+  const running = buildToolCalloutData({ name: "wait", status: "running", detail: { type: "plain_text", label: "Waiting" } });
+  assert.equal(toolCardStartsExpanded(failed, base), true);
+  assert.equal(toolCardStartsExpanded(running, base), true);
+  const fold = { ...base, alwaysFold: true };
+  assert.equal(toolCardStartsExpanded(failed, fold), false);
+  assert.equal(toolCardStartsExpanded(running, fold), false);
+});
+
 test("isStandaloneWait renders live and bare interrupted waits as one card, and settled waits collapsible", () => {
   const { isStandaloneWait } = loadTs("client/components/wait-callout.tsx", {
     react: {},

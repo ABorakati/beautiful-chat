@@ -867,6 +867,13 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
           </Section>
 
           <Section title="Timeline" tokens={tokens}>
+            <ToggleRow
+              title="Always fold tool calls"
+              description="Start every tool card folded, including running and failed calls, and open one only from its header. Agent questions stay open. Overrides the settings below."
+              value={preferences.alwaysFold}
+              onChange={(alwaysFold) => updateEnhancerPreferences({ alwaysFold })}
+              tokens={tokens}
+            />
             <MultiChoiceRow<CollapsibleToolGroup>
               title="Collapse when finished"
               description="Fold the selected tool groups after completion. Failed calls and agent questions stay open, and each header still opens or closes its card."
