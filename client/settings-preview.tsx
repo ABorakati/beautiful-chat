@@ -101,7 +101,7 @@ export function SettingsPreview({
           defaultExpanded={reasoningExpanded}
         />
         <ToolCallout
-          key={`tool-${preferences.expandWhileRunning}-${preferences.collapseTools.join(",")}-${preferences.collapseLineLimit}`}
+          key={`tool-${preferences.alwaysFold}-${preferences.expandWhileRunning}-${preferences.collapseTools.join(",")}-${preferences.collapseLineLimit}`}
           data={BASH}
           tokens={tokens}
           defaultExpanded={toolCardStartsExpanded(BASH, preferences)}

@@ -148,6 +148,11 @@ export interface EnhancerPreferences {
    * folds when the call finishes. Off leaves running cards to the rules above.
    */
   expandWhileRunning: boolean;
+  /**
+   * Every tool card starts folded, running and failed ones included, and opens
+   * only from its header. Agent questions stay open. Overrides the rules above.
+   */
+  alwaysFold: boolean;
   /** Start reasoning summaries collapsed, including while streaming, unless Paseo's Auto-expand reasoning is on. Off keeps every summary open. */
   collapseReasoning: boolean;
   /** Show only the newest reasoning summary in each turn once the feed identifies a newer one. */
@@ -195,6 +200,7 @@ export const DEFAULT_PREFERENCES: Readonly<EnhancerPreferences> = {
   collapseTools: [...COLLAPSIBLE_TOOL_GROUPS],
   collapseLineLimit: 0,
   expandWhileRunning: true,
+  alwaysFold: false,
   collapseReasoning: true,
   latestReasoningOnly: false,
   liveChecklist: true,

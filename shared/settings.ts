@@ -56,6 +56,7 @@ export const preferenceOverridesSchema = z.object({
   ),
   collapseLineLimit: optional(z.union([z.literal(0), z.literal(10), z.literal(20), z.literal(50)])),
   expandWhileRunning: boolean,
+  alwaysFold: boolean,
   collapseReasoning: boolean,
   latestReasoningOnly: boolean,
   liveChecklist: boolean,
