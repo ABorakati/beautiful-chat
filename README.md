@@ -171,6 +171,7 @@ A collapsible trace with a connected step rail, per-step duration, and a token t
 Phase name, per-task status, durations, and a blocked task with its reason.
 
 Live checklist is on by default. The plugin hides a checklist only when its agent feed identifies a newer update.
+It scans up to five pages of 200 entries each, including pages before the latest checklist.
 Cards stay visible while the feed is not ready, scans history, finds no matching list, or reports an error.
 The plugin retries failed feeds after 500 ms and doubles the delay to a 10-second maximum.
 The 0.16 SDK exposes no row ID or sequence number to todo renderers. Host timestamps do not identify todo updates.

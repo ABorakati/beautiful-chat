@@ -291,6 +291,50 @@ test("MarkdownView table disables horizontal ScrollView on native when columns f
   assert.equal(scrollNarrow.props.showsHorizontalScrollIndicator, true);
 });
 
+test("live checklist hides older snapshots even when the newest page already has a checklist", async (t) => {
+  const entry = (seqEnd, completed) => ({
+    seqEnd,
+    timestamp: new Date(seqEnd).toISOString(),
+    item: { type: "todo", items: [{ text: "Verify", completed }] },
+  });
+  const earlier = entry(1, false);
+  const latest = entry(202, true);
+  const cursor = { seq: 3 };
+  const timeline = {
+    subscribe: () => Object.assign(() => {}, { ready: Promise.resolve() }),
+    async refetch(request) {
+      if (request.direction === "tail") {
+        return { entries: [latest], hasOlder: true, startCursor: cursor };
+      }
+      assert.equal(request.direction, "before");
+      assert.deepEqual(request.cursor, cursor);
+      return { entries: [earlier], hasOlder: false };
+    },
+  };
+  const { checklistKey, isSupersededChecklist, useChecklistRowVisible } = loadTs(
+    "client/components/checklist-live.tsx",
+    {
+      react: {
+        useCallback: (fn) => fn,
+        useEffect: (fn) => t.after(fn()),
+        useSyncExternalStore: (_, get) => get(),
+      },
+      "@getpaseo/plugin/client": { usePaseo: () => ({ agents: { ref: () => ({ timeline }) } }) },
+      "../preferences": {},
+    },
+  );
+  const oldKey = checklistKey(earlier.item.items);
+  const newKey = checklistKey(latest.item.items);
+  const visible = (key) => useChecklistRowVisible("agent", key, true);
+  assert.equal(visible(oldKey), true);
+  await new Promise(setImmediate);
+  assert.equal(visible(oldKey), false);
+  assert.equal(isSupersededChecklist(oldKey), true);
+  assert.equal(visible(newKey), true);
+  assert.equal(isSupersededChecklist(newKey), false);
+  assert.equal(visible(checklistKey([{ text: "Unknown", completed: false }])), true);
+});
+
 test("useChecklistRowMarker hashes large checklist keys and refcounts <style> rules", () => {
   const appended = [];
   const removed = [];
