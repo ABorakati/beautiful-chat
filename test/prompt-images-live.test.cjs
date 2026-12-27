@@ -161,3 +161,88 @@ test("findPromptImagesForMessage matches by messageId, clientMessageId, and time
     [],
   );
 });
+
+test("extractPromptImages reports hasAttachments and mixed non-image attachments as unrenderable (#65)", () => {
+  const { extractPromptImages } = loadTs("client/prompt-images.ts");
+
+  // Plain text prompt stays with the enhanced bubble.
+  assert.deepEqual(extractPromptImages({ type: "user_message", text: "hello" }), {
+    uris: [],
+    hasUnrenderable: false,
+  });
+
+  // Upstream Paseo PR #11609 flag forces fallback to the native row.
+  assert.deepEqual(
+    extractPromptImages({ type: "user_message", text: "see file", hasAttachments: true }),
+    { uris: [], hasUnrenderable: true },
+  );
+
+  // Even when images[] also carries a URI, hasAttachments: true could include a non-image file.
+  assert.deepEqual(
+    extractPromptImages({
+      type: "user_message",
+      text: "see both",
+      hasAttachments: true,
+      images: ["data:image/png;base64,AAAA"],
+    }),
+    { uris: ["data:image/png;base64,AAAA"], hasUnrenderable: true },
+  );
+
+  // Non-image uploaded_file alone falls back to the host.
+  assert.deepEqual(
+    extractPromptImages({
+      type: "user_message",
+      text: "read notes",
+      attachments: [
+        {
+          type: "uploaded_file",
+          id: "f-1",
+          fileName: "notes.md",
+          mimeType: "text/markdown",
+          size: 42,
+          path: "/home/user/.paseo/uploads/notes.md",
+        },
+      ],
+    }),
+    { uris: [], hasUnrenderable: true },
+  );
+
+  // Image URI + non-image attachment must NOT mask the missing file attachment.
+  assert.deepEqual(
+    extractPromptImages({
+      type: "user_message",
+      text: "screenshot and notes",
+      images: ["data:image/png;base64,AAAA"],
+      attachments: [
+        {
+          type: "uploaded_file",
+          id: "f-1",
+          fileName: "notes.md",
+          mimeType: "text/markdown",
+          size: 42,
+          path: "/home/user/.paseo/uploads/notes.md",
+        },
+      ],
+    }),
+    { uris: ["data:image/png;base64,AAAA"], hasUnrenderable: true },
+  );
+
+  // Inline-only image attachments stay renderable in the enhanced bubble.
+  assert.deepEqual(
+    extractPromptImages({
+      type: "user_message",
+      text: "paste",
+      images: [{ mimeType: "image/png", data: "AAAA" }],
+    }),
+    { uris: ["data:image/png;base64,AAAA"], hasUnrenderable: false },
+  );
+  assert.deepEqual(
+    extractPromptImages({
+      type: "user_message",
+      text: "empty",
+      images: [],
+      attachments: [],
+    }),
+    { uris: [], hasUnrenderable: false },
+  );
+});
