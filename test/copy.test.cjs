@@ -52,7 +52,9 @@ function harness(file, name, copyText, platform = "ios", scale = 1, androidVersi
         Platform: { OS: platform, Version: androidVersion }, useWindowDimensions: () => ({ fontScale }), StyleSheet: { create: x => x },
       };
       if (id === "@getpaseo/plugin/client/ui") return sdk;
-      if (id === "./copy-feedback" || id === "./native-diagram") return load(resolve(dirname(filename), id + ".tsx"));
+      if (id === "./copy-feedback" || id === "./native-diagram" || id === "./web-diagram") {
+        return load(resolve(dirname(filename), id + ".tsx"));
+      }
       if (id === "./theme-tokens" || id === "../theme-tokens") return { radius: {}, withAlpha: value => value };
       if (id === "./parse") return load(resolve(dirname(filename), "parse.ts"));
       if (id === "../markdown-image-source") return load("client/markdown-image-source.ts");
@@ -147,7 +149,7 @@ test("android diagram skips redundant spacing updates, guards fontScale 0, and l
   assert.equal(h.stateSets.at(-1).changed, false, "identical layout keeps previous spacing object");
 });
 
-test("only native text diagrams opt into horizontal scrolling", () => {
+test("only native text diagrams use the SDK horizontal scroller", () => {
   const box = "+-----+\n| WWW |\n+-----+";
   for (const [platform, language, code, expected] of [
     ["android", "plaintext", box, 1],
@@ -162,6 +164,69 @@ test("only native text diagrams opt into horizontal scrolling", () => {
     const h = harness("client/components/syntax-highlight.tsx", "SyntaxHighlightBlock", async () => {}, platform);
     Object.assign(h.props, { code, language });
     assert.equal(h.nodes(h.render(), n => n.props.horizontal).length, expected, `${platform} ${language}`);
+  }
+});
+
+test("web: diagram strokes retain their source text, line numbers and verbatim copy", async () => {
+  const h = harness("client/components/syntax-highlight.tsx", "SyntaxHighlightBlock", async () => {}, "web");
+  const code = "   调度 A\n   │\n┌──┼──┐\n▼  ▼  ▼\n甲 乙 丙\n│──▶│\n  |\n  v\n  ";
+  Object.assign(h.props, { code, language: "text", showLineNumbers: true });
+  const tree = h.render();
+  const grids = h.nodes(tree, n => n.props.dataSet?.bcgrid);
+  assert.equal(grids.length, 1);
+  const rows = h.nodes(grids[0], n => n.props.selectable);
+  assert.deepEqual(rows.map(row => row.props.children.map(x => x?.props?.children ?? x).join("")),
+    code.trimEnd().split("\n"));
+  assert.ok(rows[1].props.style.height < rows[0].props.style.height);
+  assert.equal(h.nodes(grids[0], n => n.props.children === 8).length, 1);
+  const strokes = h.nodes(grids[0], n => n.props.dataSet?.bcstroke);
+  assert.deepEqual(strokes.map(n => n.props.dataSet.bcstroke), [
+    "ud", "dr", "lr", "udlr", "lr", "dl", "u-tip", "u-tip", "u-tip",
+    "ud", "lr", "east", "ud", "ud", "u-tip",
+  ]);
+  await h.nodes(tree, n => n.props.accessibilityLabel === "Copy code")[0].props.onPress();
+  assert.deepEqual(h.calls, [code]);
+});
+
+test("web: ASCII boxes join around wide labels without replacing their source", () => {
+  const h = harness("client/components/syntax-highlight.tsx", "SyntaxHighlightBlock", async () => {}, "web");
+  const code = "+----+\n|中文| --> B\n+----+\n  |\n  v";
+  Object.assign(h.props, { language: "text", code });
+  const tree = h.render();
+  const strokes = h.nodes(tree, n => n.props.dataSet?.bcstroke);
+  assert.deepEqual(strokes.map(n => n.props.dataSet.bcstroke), [
+    "dr", "lr", "dl", "ud", "ud", "lr", "east",
+    "ur", "lr", "dlr", "lr", "ul", "ud", "u-tip",
+  ]);
+  assert.equal(strokes.map(n => n.props.children).join(""), "+----+||-->+----+|v");
+});
+
+test("web: folding a diagram keeps blank lines selectable and Copy includes hidden rows", async () => {
+  const h = harness("client/components/syntax-highlight.tsx", "SyntaxHighlightBlock", async () => {}, "web");
+  const code = "A\n│\n▼\nB\n\nC\n│\n▼\nD\n│\n▼\nE";
+  Object.assign(h.props, { language: "text", code, foldAfterLines: 10 });
+  const tree = h.render();
+  const rows = h.nodes(tree, n => n.props.selectable && n.props.style?.height);
+  assert.equal(rows.length, 10);
+  assert.equal(rows[4].props.children, "\n");
+  await h.nodes(tree, n => n.props.accessibilityLabel === "Copy code")[0].props.onPress();
+  assert.deepEqual(h.calls, [code]);
+  h.nodes(tree, n => n.props.accessibilityState?.expanded === false)[0].props.onPress();
+  assert.equal(h.nodes(h.render(), n => n.props.selectable && n.props.style?.height).length, 12);
+});
+
+test("web: only diagram fences and structured plain text get the grid", () => {
+  const h = harness("client/components/syntax-highlight.tsx", "SyntaxHighlightBlock", async () => {}, "web");
+  const graph = "输入\n │\n ▼\n输出";
+  for (const [language, code, filename, expected] of [
+    ["txt", graph, undefined, 1], ["plaintext", graph, undefined, 1],
+    ["ascii", "A -> B", undefined, 1], ["python", graph, undefined, 0],
+    ["text", graph, "file.txt", 0], ["text", "diff --git a/x b/x\n" + graph, undefined, 0],
+    ["text", "a | b\n| c | d |\nNext ▼", undefined, 0],
+    ["text", "reading file\nA --> B in the log", undefined, 0],
+  ]) {
+    Object.assign(h.props, { code, language, filename });
+    assert.equal(h.nodes(h.render(), n => n.props.dataSet?.bcgrid).length, expected, language);
   }
 });
 

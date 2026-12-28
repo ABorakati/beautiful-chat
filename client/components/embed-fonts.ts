@@ -1,3 +1,4 @@
+import { DIAGRAM_CSS } from "./web-diagram";
 import { EMBEDDED_FONTS } from "./font-data";
 import { fontMono, fontUi } from "./theme-tokens";
 
@@ -45,7 +46,7 @@ export function embedFonts(): () => void {
 
   const style = document.createElement("style");
   style.id = STYLE_ELEMENT_ID;
-  style.textContent = rules;
+  style.textContent = rules + "\n" + DIAGRAM_CSS;
   document.head.appendChild(style);
 
   return () => {
