@@ -13,7 +13,7 @@ import {
   hasMathSpan,
   inlineToText,
   isFilePathToken,
-  type MdAlign, type MdBlock, type MdInline,
+  type MdAlign, type MdBlock, type MdCell, type MdInline,
   type MdListItem,
 } from "./parse";
 import { classifyMarkdownLink } from "./link-target";
@@ -619,46 +619,46 @@ function TableGrid({
   widths: number[];
 }) {
   const { styles, metrics } = context;
+  function renderCell(cell: MdCell, column: number, rowKey: string, style: TextStyle) {
+    const key = `${rowKey}${column}`;
+    const align = block.align[column] ?? "left";
+    const width = widths[column] ?? metrics.columnMin;
+    const cellStyle = [style, styles[ALIGN_KEYS[align]], tableCellWrapStyle, { width }];
+    if (cell.raw !== undefined) {
+      return (
+        <HostMarkdown
+          key={key}
+          source={cell.raw}
+          fallback={inlineToText(cell.spans)}
+          style={cellStyle}
+          containerStyle={{
+            width,
+            paddingHorizontal: TABLE_CELL_PADDING,
+            flexShrink: 0,
+            alignItems: align === "center" ? "center" : align === "right" ? "flex-end" : "flex-start",
+          }}
+        />
+      );
+    }
+    return (
+      <Text key={key} selectable style={cellStyle}>
+        {renderInline(cell.spans, key, context)}
+      </Text>
+    );
+  }
+
   return (
     <View>
       <View style={styles.tableHeaderRow}>
-        {block.header.map((cell, column) => {
-          const cellKey = `${tableKey}h${column}`;
-          return (
-            <Text
-              key={cellKey}
-              selectable
-              style={[
-                styles.tableHeaderCell,
-                styles[ALIGN_KEYS[block.align[column] ?? "left"]],
-                tableCellWrapStyle,
-                { width: widths[column] ?? metrics.columnMin },
-              ]}
-            >
-              {renderInline(cell, cellKey, context)}
-            </Text>
-          );
-        })}
+        {block.header.map((cell, column) =>
+          renderCell(cell, column, `${tableKey}h`, styles.tableHeaderCell),
+        )}
       </View>
       {block.rows.map((row, rowIndex) => (
         <View key={`${tableKey}r${rowIndex}`} style={styles.tableRow}>
-          {row.map((cell, column) => {
-            const cellKey = `${tableKey}r${rowIndex}c${column}`;
-            return (
-              <Text
-                key={cellKey}
-                selectable
-                style={[
-                  styles.tableCell,
-                  styles[ALIGN_KEYS[block.align[column] ?? "left"]],
-                  tableCellWrapStyle,
-                  { width: widths[column] ?? metrics.columnMin },
-                ]}
-              >
-                {renderInline(cell, cellKey, context)}
-              </Text>
-            );
-          })}
+          {row.map((cell, column) =>
+            renderCell(cell, column, `${tableKey}r${rowIndex}c`, styles.tableCell),
+          )}
         </View>
       ))}
     </View>
@@ -879,11 +879,11 @@ function columnWidths(block: MdTableBlock, metrics: VariantMetrics): number[] {
   for (let column = 0; column < block.header.length; column++) {
     // The header is bold, which the average advance does not cover, so it is
     // measured a shade wider than a body cell of the same length.
-    let longest = inlineWidth(block.header[column] ?? [], cellSize, ratio) * 1.06;
+    let longest = inlineWidth(block.header[column]?.spans ?? [], cellSize, ratio) * 1.06;
     for (const row of block.rows) {
       const cell = row[column];
       if (cell === undefined) continue;
-      const width = inlineWidth(cell, cellSize, ratio);
+      const width = inlineWidth(cell.spans, cellSize, ratio);
       if (width > longest) longest = width;
     }
     const estimate = Math.ceil(longest) + TABLE_CELL_PADDING * 2 + 2;

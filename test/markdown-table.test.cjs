@@ -53,7 +53,7 @@ const {
   TABLE_END_PADDING,
 } = loadTs("client/components/markdown/table-layout.ts");
 
-function renderMarkdownTable(markdown, { platform = "web", textScale = 1, variant = "document" } = {}) {
+function renderMarkdownTable(markdown, { platform = "web", textScale = 1, variant = "document", prompt = false } = {}) {
   const state = [];
   let cursor = 0;
   const react = {
@@ -83,6 +83,9 @@ function renderMarkdownTable(markdown, { platform = "web", textScale = 1, varian
       ScrollView: "ScrollView",
       Platform: { OS: platform },
       StyleSheet: { create: (x) => x },
+    },
+    "@getpaseo/plugin/client/ui": {
+      Markdown: (props) => ({ type: "HostMarkdown", props }),
     },
     "../glyph": { Glyph: "Glyph" },
     "../theme-tokens": { radius: { chip: 4 }, withAlpha: (value) => value },
@@ -124,7 +127,7 @@ function renderMarkdownTable(markdown, { platform = "web", textScale = 1, varian
 
   function render() {
     cursor = 0;
-    return expand(MarkdownView({ text: markdown, tokens, variant }));
+    return expand(MarkdownView({ text: markdown, tokens, variant, prompt }));
   }
 
   return { render, findAll };
@@ -270,6 +273,41 @@ test("MarkdownView table keeps a single ScrollView across layout transitions and
   const largeScroll = hLarge.findAll(hLarge.render(), (n) => n.type === "ScrollView")[0];
   assert.equal(largeScroll.props.scrollEnabled, true);
   assert.equal(largeScroll.props.showsHorizontalScrollIndicator, true);
+});
+
+test("MarkdownView delegates math in table headers and cells while preserving column layout", () => {
+  const md = [
+    "| Symbol | Value $x$ |",
+    "| :---: | ---: |",
+    "| \\(\\lvert\\psi\\rangle\\) | **Area** $r^2$ |",
+    "| `$x$` | $5 and $10 |",
+    "| \\(unfinished | ordinary text |",
+    "| extra column | $x$ | trailing text |",
+  ].join("\n");
+
+  for (const platform of ["web", "android", "ios"]) {
+    const h = renderMarkdownTable(md, { platform });
+    const tree = h.render();
+    const hosts = h.findAll(tree, (n) => n.type === "HostMarkdown");
+    assert.deepEqual(hosts.map((n) => n.props.children), [
+      "Value $x$",
+      "\\(\\lvert\\psi\\rangle\\)",
+      "**Area** $r^2$",
+      "$x$ trailing text",
+    ]);
+    const wrappers = h.findAll(tree, (n) => n.type === "View" && n.props.children?.type === "HostMarkdown");
+    assert.equal(wrappers.length, hosts.length);
+    assert.ok(wrappers.every((n) => n.props.style.width > 0));
+    assert.equal(wrappers[0].props.style.width, wrappers[2].props.style.width);
+    assert.equal(wrappers[0].props.style.alignItems, "flex-end");
+    assert.equal(wrappers[1].props.style.alignItems, "center");
+  }
+});
+
+test("MarkdownView keeps math literal in user prompt tables", () => {
+  const md = "| $x$ | Value |\n| --- | --- |\n| \\(y\\) | 1 |";
+  const h = renderMarkdownTable(md, { prompt: true });
+  assert.equal(h.findAll(h.render(), (n) => n.type === "HostMarkdown").length, 0);
 });
 
 test("MarkdownView table disables horizontal ScrollView on native when columns fit", () => {

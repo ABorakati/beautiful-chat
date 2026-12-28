@@ -28,8 +28,11 @@ export type MdInline =
   /** Inline LaTeX math (`$...$` or `\(...\)`). */
   | { kind: "math"; tex: string; raw: string };
 
-/** One table cell, already reduced to inline runs. */
-export type MdCell = MdInline[];
+export interface MdCell {
+  spans: MdInline[];
+  /** Keep delimiters and surrounding Markdown for the host math renderer. */
+  raw?: string;
+}
 
 export type MdAlign = "left" | "center" | "right";
 
@@ -512,6 +515,12 @@ function isTableStart(lines: string[], index: number): boolean {
   return parseDelimiter(delimiter) !== null;
 }
 
+function parseCell(source: string, options: ParseOptions): MdCell {
+  const raw = source.trim();
+  const spans = parseInline(raw, 0, options);
+  return hasMathSpan(spans) ? { spans, raw } : { spans };
+}
+
 function readTable(lines: string[], start: number, out: MdBlock[], options: ParseOptions): number {
   let end = start;
   while (end < lines.length) {
@@ -535,7 +544,7 @@ function readTable(lines: string[], start: number, out: MdBlock[], options: Pars
     const cells = splitCells(lines[index] ?? "");
     const row: MdCell[] = [];
     for (let column = 0; column < width; column++) {
-      row.push(parseInline((cells[column] ?? "").trim(), 0, options));
+      row.push(parseCell(cells[column] ?? "", options));
     }
     // A row wider than its header keeps the overflow in the last column: a
     // half-written streaming row must not delete text it already carries.
@@ -543,7 +552,8 @@ function readTable(lines: string[], start: number, out: MdBlock[], options: Pars
       const last = row[width - 1];
       const overflow = cells.slice(width).join(" ").trim();
       if (last !== undefined && overflow !== "") {
-        last.push({ kind: "text", text: ` ${overflow}` });
+        last.spans.push({ kind: "text", text: ` ${overflow}` });
+        if (last.raw !== undefined) last.raw += ` ${overflow}`;
       }
     }
     rows.push(row);
@@ -551,7 +561,7 @@ function readTable(lines: string[], start: number, out: MdBlock[], options: Pars
 
   out.push({
     kind: "table",
-    header: headerCells.map((cell) => parseInline(cell.trim(), 0, options)),
+    header: headerCells.map((cell) => parseCell(cell, options)),
     rows,
     align,
   });
