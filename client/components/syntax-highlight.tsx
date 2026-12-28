@@ -12,6 +12,7 @@ import { FileTypeLogo, detectFileType } from "./file-type-logo";
 import { selectableSurface, unselectable } from "./selection";
 import { selectionCodeSurface, selectionSurface } from "./selection-actions";
 import { useHighlightedLines } from "../highlight";
+import { isWebDiagram, WebDiagram } from "./web-diagram";
 import { isTextDiagram, NativeDiagram } from "./native-diagram";
 import type { HighlightLine, HighlightToken } from "../../shared/highlight-rpc";
 
@@ -530,8 +531,9 @@ export function SyntaxHighlightBlock({
   const foldable = foldAfterLines > 0 && lines.length > foldAfterLines;
   const folded = foldable && !unfolded;
   const shownLines = folded ? lines.slice(0, FOLD_PREVIEW_LINES) : lines;
-  const nativeDiagram =
-    Platform.OS !== "web" && !filename && !isDiff && isTextDiagram(language, code);
+  const Diagram = Platform.OS === "web" ? WebDiagram : NativeDiagram;
+  const detectDiagram = Platform.OS === "web" ? isWebDiagram : isTextDiagram;
+  const diagram = !filename && !isDiff && detectDiagram(language, code);
   const lineOpacity = (index: number) =>
     folded ? (FOLD_FADE[index - (FOLD_PREVIEW_LINES - FOLD_FADE.length)] ?? 1) : 1;
 
@@ -718,8 +720,8 @@ export function SyntaxHighlightBlock({
       )}
 
       <View {...selectionCodeSurface} style={styles.codeArea}>
-        {nativeDiagram ? (
-          <NativeDiagram
+        {diagram ? (
+          <Diagram
             lines={shownLines}
             textStyle={styles.lineContent}
             numberStyle={showLineNumbers ? styles.lineNumber : undefined}
