@@ -1,5 +1,5 @@
 import React, { Component, useMemo, useState } from "react";
-import { Animated, View, Text, Pressable, StyleSheet } from "react-native";
+import { Animated, Image, View, Text, Pressable, StyleSheet } from "react-native";
 import type { TextStyle, ViewStyle } from "react-native";
 import { Markdown } from "@getpaseo/plugin/client/ui";
 import { CopyFallbackDialog, copyTouchTarget, useCopyText } from "./copy-feedback";
@@ -14,6 +14,7 @@ import { selectableSurface, unselectable } from "./selection";
 import { selectionSurface } from "./selection-actions";
 import { surfaceProps } from "./view-props";
 import { markdownImage } from "../markdown-image-source";
+import { promptImageSize } from "./prompt-images-live";
 
 export type UserBubbleVariant = "panel" | "accent" | "glass" | "rail";
 
@@ -70,6 +71,39 @@ class PromptMarkdown extends Component<{
     if (this.state.failed) return fallback;
     return <MarkdownView text={text} tokens={tokens} variant="compact" prompt marks={false} />;
   }
+}
+
+const THUMBNAIL_MAX_WIDTH = 96;
+const THUMBNAIL_MAX_HEIGHT = 56;
+
+/**
+ * A small preview; pressing it opens Paseo's image viewer. Paseo draws every
+ * markdown image in a fixed-height box, so the frame takes the picture's own
+ * proportions and clips the empty space around it. Android leaves that clipped
+ * box blank, so native apps draw the picture here, under the markdown that
+ * takes the press.
+ */
+function PromptThumbnail({ uri }: { uri: string }) {
+  const image = <Markdown>{markdownImage(uri, "Attached image")}</Markdown>;
+  const size = promptImageSize(uri);
+  if (!size) return image;
+  const scale = Math.min(THUMBNAIL_MAX_WIDTH / size.width, THUMBNAIL_MAX_HEIGHT / size.height, 1);
+  return (
+    <View
+      style={{
+        width: Math.round(size.width * scale),
+        height: Math.round(size.height * scale),
+        justifyContent: "center",
+        overflow: "hidden",
+        borderRadius: radius.chip,
+      }}
+    >
+      {size.data ? (
+        <Image source={{ uri: size.data }} style={StyleSheet.absoluteFill} resizeMode="contain" />
+      ) : null}
+      <View style={{ flexShrink: 0 }}>{image}</View>
+    </View>
+  );
 }
 
 /** How many lines a folded prompt keeps in view. */
@@ -220,7 +254,7 @@ export function UserMessage({
       {images?.length ? (
         <View style={styles.imageRow}>
           {images.map((uri) => (
-            <Markdown key={uri}>{markdownImage(uri, "Attached image")}</Markdown>
+            <PromptThumbnail key={uri} uri={uri} />
           ))}
         </View>
       ) : null}
@@ -595,6 +629,8 @@ function useUserMessageStyles(
         color: tokens.foregroundMuted,
       },
       imageRow: {
+        flexDirection: "row",
+        flexWrap: "wrap",
         marginTop: 6,
         gap: 6,
       },

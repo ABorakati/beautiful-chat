@@ -1,4 +1,4 @@
-import { open, stat, type FileHandle } from "node:fs/promises";
+import { open, readFile, stat, type FileHandle } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
@@ -486,6 +486,9 @@ export default function contribute(server: PluginServerContext) {
         height: size?.height ?? null,
         bytes: entry.size,
         error: null,
+        ...(input.inline
+          ? { data: `data:${mime};base64,${(await readFile(target)).toString("base64")}` }
+          : {}),
       };
     } catch (error) {
       return { ...empty, error: error instanceof Error ? error.message : String(error) };

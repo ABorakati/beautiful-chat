@@ -54,6 +54,9 @@ function harness(file, name, copyText, platform = "ios", scale = 1, androidVersi
       if (id === "@getpaseo/plugin/client/ui") return sdk;
       if (id === "./copy-feedback" || id === "./native-diagram") return load(resolve(dirname(filename), id + ".tsx"));
       if (id === "./theme-tokens" || id === "../theme-tokens") return { radius: {}, withAlpha: value => value };
+      if (id === "./prompt-images-live") return {
+        promptImageSize: uri => uri === "file:///shot.png" ? { width: 200, height: 100, data: "data:image/png;base64,BBBB" } : undefined,
+      };
       if (id === "./parse") return load(resolve(dirname(filename), "parse.ts"));
       if (id === "../markdown-image-source") return load("client/markdown-image-source.ts");
       if (id === "../highlight") return load("client/highlight.ts");
@@ -309,3 +312,11 @@ for (const variant of ["document", "compact", "terminal"]) {
     }
   });
 }
+
+test("A prompt thumbnail draws the inlined picture under Paseo's pressable image", () => {
+  const h = harness("client/components/user-message.tsx", "UserMessage", async () => {}, "android");
+  h.props.images = ["file:///shot.png"];
+  const tree = h.render();
+  assert.deepEqual(h.nodes(tree, n => n.type === "Image").map(n => n.props.source.uri), ["data:image/png;base64,BBBB"]);
+  assert.equal(h.nodes(tree, n => n.type === "Markdown" && n.props.children === "![Attached image](file:///shot.png)").length, 1);
+});

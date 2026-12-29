@@ -196,7 +196,7 @@ actions the host owns.
 ### Prompt bubble
 
 The authored turn on a raised theme surface with a square tail, a copy button, and the turn's token
-usage. Attached images are drawn the same way, so pressing one opens Paseo's image viewer.
+usage. Attached images show as small thumbnails; pressing one opens Paseo's image viewer.
 
 ![Prompt bubble](docs/images/user.png)
 

@@ -82,6 +82,12 @@ export function extractPromptImages(item: unknown): PromptImages {
       return true;
     }
 
+    // Paseo >=0.23 passes uploads as `{ mimeType, path }`, with `path` empty right
+    // after sending. The live bubble loads those from the daemon timeline.
+    if (typeof mime === "string" && mime.startsWith("image/") && typeof record.path === "string") {
+      return true;
+    }
+
     let foundAny = false;
     for (const [key, nested] of Object.entries(record)) {
       if (key === "text") continue;
