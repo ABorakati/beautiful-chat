@@ -19,6 +19,8 @@ export const imageRpc = defineRpc({
   input: z.object({
     cwd: z.string(),
     path: z.string(),
+    /** Also return the file itself, for native image views that cannot open the daemon's URI. */
+    inline: z.boolean().optional(),
   }),
   output: z.object({
     uri: z.string().nullable(),
@@ -27,5 +29,6 @@ export const imageRpc = defineRpc({
     height: z.number().nullable(),
     bytes: z.number().nullable(),
     error: z.string().nullable(),
+    data: z.string().optional(),
   }),
 });

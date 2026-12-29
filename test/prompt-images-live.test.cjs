@@ -58,6 +58,7 @@ const {
     useState: (v) => [v, () => {}],
     useSyncExternalStore: (_, get) => get(),
   },
+  "react-native": { Platform: { OS: "web" } },
   "@getpaseo/plugin/client": {
     usePaseo: () => ({}),
     useRpc: () => async () => ({ dataUri: null }),

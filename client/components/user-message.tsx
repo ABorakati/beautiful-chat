@@ -1,5 +1,5 @@
 import React, { Component, useMemo, useState } from "react";
-import { Animated, View, Text, Pressable, StyleSheet } from "react-native";
+import { Animated, Image, View, Text, Pressable, StyleSheet } from "react-native";
 import type { TextStyle, ViewStyle } from "react-native";
 import { Markdown } from "@getpaseo/plugin/client/ui";
 import { CopyFallbackDialog, copyTouchTarget, useCopyText } from "./copy-feedback";
@@ -79,7 +79,9 @@ const THUMBNAIL_MAX_HEIGHT = 56;
 /**
  * A small preview; pressing it opens Paseo's image viewer. Paseo draws every
  * markdown image in a fixed-height box, so the frame takes the picture's own
- * proportions and clips the empty space around it.
+ * proportions and clips the empty space around it. Android leaves that clipped
+ * box blank, so native apps draw the picture here, under the markdown that
+ * takes the press.
  */
 function PromptThumbnail({ uri }: { uri: string }) {
   const image = <Markdown>{markdownImage(uri, "Attached image")}</Markdown>;
@@ -96,6 +98,9 @@ function PromptThumbnail({ uri }: { uri: string }) {
         borderRadius: radius.chip,
       }}
     >
+      {size.data ? (
+        <Image source={{ uri: size.data }} style={StyleSheet.absoluteFill} resizeMode="contain" />
+      ) : null}
       <View style={{ flexShrink: 0 }}>{image}</View>
     </View>
   );

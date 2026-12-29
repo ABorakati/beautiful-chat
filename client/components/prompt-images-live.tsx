@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { Platform } from "react-native";
 import { usePaseo, useRpc } from "@getpaseo/plugin/client";
 import type { PluginPaseoApi } from "@getpaseo/plugin/client";
 
@@ -44,10 +45,17 @@ const MAX_IMAGE_CACHE = 64;
 const resolvedImageCache = new Map<string, string>();
 const MATCH_TIME_WINDOW_MS = 15_000;
 
-/** Pixel sizes of loaded images by URI, so a bubble can fit its thumbnails. */
-const imageSizes = new Map<string, { width: number; height: number }>();
+export interface PromptImageSize {
+  width: number;
+  height: number;
+  /** The image as a `data:` URI, on iOS and Android only. */
+  data?: string;
+}
 
-export function promptImageSize(uri: string): { width: number; height: number } | undefined {
+/** Pixel sizes of loaded images by URI, so a bubble can fit its thumbnails. */
+const imageSizes = new Map<string, PromptImageSize>();
+
+export function promptImageSize(uri: string): PromptImageSize | undefined {
   return imageSizes.get(uri);
 }
 
@@ -371,10 +379,18 @@ export function useHydratedPromptImages(
         if (!source.path) return null;
         const cacheKey = `${cwd ?? ""}\0${source.path}`;
         try {
-          const result = await loadImage({ cwd: cwd ?? "", path: source.path });
+          const result = await loadImage({
+            cwd: cwd ?? "",
+            path: source.path,
+            inline: Platform.OS !== "web",
+          });
           if (result.uri) {
             if (result.width && result.height) {
-              imageSizes.set(result.uri, { width: result.width, height: result.height });
+              imageSizes.set(result.uri, {
+                width: result.width,
+                height: result.height,
+                data: result.data,
+              });
             }
             cachePut(cacheKey, result.uri);
             return result.uri;
