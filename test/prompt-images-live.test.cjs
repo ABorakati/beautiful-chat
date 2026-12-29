@@ -246,3 +246,16 @@ test("extractPromptImages reports hasAttachments and mixed non-image attachments
     { uris: [], hasUnrenderable: false },
   );
 });
+
+test("extractPromptImages leaves Paseo 0.23 image uploads to the enhanced bubble", () => {
+  const { extractPromptImages } = loadTs("client/prompt-images.ts");
+  const upload = { id: "u1", fileName: "shot.png", mimeType: "image/png", size: 10, path: "/uploads/u1/shot.png" };
+  const unrenderable = (extra) =>
+    extractPromptImages({ type: "user_message", text: "look", ...extra }).hasUnrenderable;
+
+  assert.equal(unrenderable({ images: [upload] }), false);
+  // The path is empty on the client that just sent the prompt.
+  assert.equal(unrenderable({ images: [{ ...upload, path: "" }] }), false);
+  assert.equal(unrenderable({ images: [upload], hasAttachments: true }), true);
+  assert.equal(unrenderable({ images: [{ ...upload, mimeType: "application/pdf" }] }), true);
+});

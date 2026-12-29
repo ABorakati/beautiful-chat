@@ -44,12 +44,22 @@ const MAX_IMAGE_CACHE = 64;
 const resolvedImageCache = new Map<string, string>();
 const MATCH_TIME_WINDOW_MS = 15_000;
 
+/** Pixel sizes of loaded images by URI, so a bubble can fit its thumbnails. */
+const imageSizes = new Map<string, { width: number; height: number }>();
+
+export function promptImageSize(uri: string): { width: number; height: number } | undefined {
+  return imageSizes.get(uri);
+}
+
 function cachePut(key: string, uri: string): void {
   if (resolvedImageCache.has(key)) resolvedImageCache.delete(key);
   resolvedImageCache.set(key, uri);
   if (resolvedImageCache.size > MAX_IMAGE_CACHE) {
     const oldest = resolvedImageCache.keys().next().value;
-    if (oldest !== undefined) resolvedImageCache.delete(oldest);
+    if (oldest !== undefined) {
+      imageSizes.delete(resolvedImageCache.get(oldest)!);
+      resolvedImageCache.delete(oldest);
+    }
   }
 }
 
@@ -363,6 +373,9 @@ export function useHydratedPromptImages(
         try {
           const result = await loadImage({ cwd: cwd ?? "", path: source.path });
           if (result.uri) {
+            if (result.width && result.height) {
+              imageSizes.set(result.uri, { width: result.width, height: result.height });
+            }
             cachePut(cacheKey, result.uri);
             return result.uri;
           }

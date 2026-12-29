@@ -54,6 +54,7 @@ function harness(file, name, copyText, platform = "ios", scale = 1, androidVersi
       if (id === "@getpaseo/plugin/client/ui") return sdk;
       if (id === "./copy-feedback" || id === "./native-diagram") return load(resolve(dirname(filename), id + ".tsx"));
       if (id === "./theme-tokens" || id === "../theme-tokens") return { radius: {}, withAlpha: value => value };
+      if (id === "./prompt-images-live") return { promptImageSize: () => undefined };
       if (id === "./parse") return load(resolve(dirname(filename), "parse.ts"));
       if (id === "../markdown-image-source") return load("client/markdown-image-source.ts");
       if (id === "../highlight") return load("client/highlight.ts");
