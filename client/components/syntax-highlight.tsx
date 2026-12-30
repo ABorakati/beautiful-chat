@@ -530,11 +530,13 @@ export function SyntaxHighlightBlock({
   const foldable = foldAfterLines > 0 && lines.length > foldAfterLines;
   const folded = foldable && !unfolded;
   const shownLines = folded ? lines.slice(0, FOLD_PREVIEW_LINES) : lines;
+  const lineNumberDigits = showLineNumbers ? String(shownLines.length).length : 0;
   const nativeDiagram =
     Platform.OS !== "web" && !filename && !isDiff && isTextDiagram(language, code);
   const lineOpacity = (index: number) =>
     folded ? (FOLD_FADE[index - (FOLD_PREVIEW_LINES - FOLD_FADE.length)] ?? 1) : 1;
 
+  const lineNumberGap = 10;
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -623,15 +625,17 @@ export function SyntaxHighlightBlock({
           flexDirection: "row",
           alignItems: "flex-start",
         },
-        // The gutter scales with Paseo's Code size, from 32px at the 12px default.
         lineNumber: {
-          width: Math.round((tokens.codeFontSize * 8) / 3),
+          width: Math.ceil(
+            Math.max((tokens.codeFontSize * 8) / 3, lineNumberGap + lineNumberDigits * tokens.codeFontSize),
+          ),
+          flexShrink: 0,
           fontSize: tokens.codeFontSize,
           lineHeight: tokens.codeLineHeight,
           fontFamily: tokens.fontCode,
           color: tokens.foregroundSubtle,
           textAlign: "right",
-          paddingRight: 10,
+          paddingRight: lineNumberGap,
           ...unselectable,
         },
         lineContent: {
@@ -659,7 +663,7 @@ export function SyntaxHighlightBlock({
           ...unselectable,
         },
       }),
-    [tokens, compact, copied],
+    [tokens, compact, copied, lineNumberDigits, lineNumberGap],
   );
 
   return (
