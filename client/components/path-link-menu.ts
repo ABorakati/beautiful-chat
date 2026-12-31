@@ -9,12 +9,15 @@ import { radius } from "./theme-tokens";
 import {
   canOpenInWorkspaceFilePanel,
   openInWorkspaceFilePanel,
+  parsePathLineSelector,
   revealInWorkspaceFilesPanel,
   toWorkspaceRelativePath,
 } from "./workspace-file-open";
 
 const GAP = 8;
 const ABSOLUTE_PATH = /^(?:[a-zA-Z]:[\\/]|[\\/])/;
+/** `~/notes.md`. Only the daemon knows the home folder it stands for. */
+const HOME_PATH = /^~[\\/]/;
 
 interface MenuOpenRequest {
   path: string;
@@ -326,6 +329,21 @@ export function installPathLinkMenu(client: PluginClientContext): () => void {
       .catch((error: unknown) => showError(`Could not open ${path}: ${String(error)}`));
   };
 
+  /** The file panel needs a real path, so the daemon resolves a home path first. */
+  const openHomePathInApp = (path: string, context: PathContext) => {
+    const selector = path.trim().slice(parsePathLineSelector(path).path.length);
+    client.rpc(revealPathRpc, { ...context, path, check: true })
+      .then((result) => {
+        if (disposed) return;
+        if (result.error || !result.policy) {
+          showError(`Could not open ${path}: ${result.error ?? "No path"}`);
+        } else if (!openInWorkspaceFilePanel(context.workspaceId, `${result.policy.path}${selector}`, context.cwd, client)) {
+          showError(`Could not open ${path} in Paseo.`);
+        }
+      })
+      .catch((error: unknown) => showError(`Could not open ${path}: ${String(error)}`));
+  };
+
   const showMenu = (
     path: string,
     context: PathContext,
@@ -339,9 +357,12 @@ export function installPathLinkMenu(client: PluginClientContext): () => void {
     menu.replaceChildren();
     menu.style.display = "flex";
     const canOpenInApp = Boolean(context.workspaceId && canOpenInWorkspaceFilePanel(client));
-    if (canOpenInApp && (ABSOLUTE_PATH.test(path) || context.cwd)) {
+    const homePath = HOME_PATH.test(path);
+    const resolvable = ABSOLUTE_PATH.test(path) || homePath || Boolean(context.cwd);
+    if (canOpenInApp && resolvable) {
       addItem("Open in Paseo", () => {
-        if (!openInWorkspaceFilePanel(context.workspaceId, path, context.cwd, client)) {
+        if (homePath) openHomePathInApp(path, context);
+        else if (!openInWorkspaceFilePanel(context.workspaceId, path, context.cwd, client)) {
           showError(`Could not open ${path} in Paseo.`);
         }
       });
@@ -356,7 +377,7 @@ export function installPathLinkMenu(client: PluginClientContext): () => void {
     if (selected) addItem("Copy Selection", () => void copyText(selected));
     addItem("Copy Path", () => void copyText(path));
     // Without an agent folder, relative paths remain copy-only.
-    if (ABSOLUTE_PATH.test(path) || context.cwd) {
+    if (resolvable) {
       addItem("Open in Default App", () => confirmOpen(path, context));
       addItem("Show in File Manager", () => shell(path, context, false));
     }

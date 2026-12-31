@@ -517,7 +517,7 @@ test("openLink: uses SDK openExternalUrl for http(s), falls back for mailto and 
   }
 });
 
-test("installPathLinkMenu + openPathLinkMenu: opens path menu at pointer position on left-click and cleans up", () => {
+test("installPathLinkMenu + openPathLinkMenu: opens path menu at pointer position on left-click and cleans up", async () => {
   function makeEl(tag) {
     const props = new Map();
     const attrs = new Map();
@@ -550,6 +550,7 @@ test("installPathLinkMenu + openPathLinkMenu: opens path menu at pointer positio
       }),
       closest: (sel) => (sel === "[data-bcagent]" ? el.surface ?? null : sel === "[data-bcpath]" ? el : null),
       _props: props,
+      _listeners: listeners,
     };
     return el;
   }
@@ -619,4 +620,24 @@ test("installPathLinkMenu + openPathLinkMenu: opens path menu at pointer positio
 
   dispose();
   assert.equal(openPathLinkMenu("/tmp/guide.md", {}), false);
+
+  // The daemon resolves a home path before Paseo's file panel opens it.
+  const calls = [];
+  const opened = [];
+  const disposeHome = installPathLinkMenu({
+    rpc: async (_rpc, input) => {
+      calls.push(input);
+      return { revealed: null, launch: null, policy: { path: "/home/dev/notes.md", risky: false, outsideWorkingFolder: true }, error: null };
+    },
+    workspaceLayout: () => ({ open: (target) => opened.push(target) }),
+  });
+  surface.setAttribute("data-bcworkspace", "wks_1");
+  openPathLinkMenu("~/notes.md:12", { currentTarget: linkEl, nativeEvent: { clientX: 10, clientY: 10 } });
+  const homeMenu = body.children.at(-1).shadowChildren[1];
+  const openItem = homeMenu.children.find((item) => item.textContent === "Open in Paseo");
+  openItem._listeners.get("click")({ preventDefault() {}, stopPropagation() {} });
+  await new Promise((done) => setImmediate(done));
+  assert.deepEqual(calls.map(({ path, check }) => ({ path, check })), [{ path: "~/notes.md:12", check: true }]);
+  assert.deepEqual(opened, [{ panelId: "paseo/file", params: { path: "/home/dev/notes.md", lineStart: 12 } }]);
+  disposeHome();
 });

@@ -123,6 +123,19 @@ test("openInWorkspaceFilePanel & revealInWorkspaceFilesPanel use Paseo >=0.19 wo
   }
 });
 
+test("resolveOpenPath expands a leading home folder instead of joining it to the working folder", () => {
+  const { expandHomePath, resolveOpenPath } = loadTs("server/path-open-policy.ts", {
+    "node:os": { homedir: () => "/home/dev" },
+  });
+  assert.equal(resolveOpenPath("~/docs/notes.md", "/repo"), "/home/dev/docs/notes.md");
+  assert.equal(resolveOpenPath("~/docs/notes.md", null), "/home/dev/docs/notes.md");
+  assert.equal(expandHomePath("~\\docs"), "/home/dev\\docs");
+  // Only `~` alone or before a separator means home.
+  assert.equal(resolveOpenPath("~draft.md", "/repo"), "/repo/~draft.md");
+  assert.equal(resolveOpenPath("src/~/a.ts", "/repo"), "/repo/src/~/a.ts");
+  assert.equal(resolveOpenPath("/tmp/a.ts", "/repo"), "/tmp/a.ts");
+});
+
 test("isHeadlessLinux detects headless Linux daemon sessions (#59)", () => {
   assert.equal(isHeadlessLinux("linux", {}), true);
   assert.equal(isHeadlessLinux("linux", { DISPLAY: "  " }), true);
