@@ -7,7 +7,7 @@ import { type HighlightLine, type HighlightToken, highlightRpc } from "./shared/
 import { imageRpc } from "./shared/image-rpc";
 import { presentationSettings } from "./shared/settings";
 import { openWithShell, revealWithShell } from "./server/path-launcher";
-import { enforceOpenPolicy, inspectOpenTarget, resolveOpenPath } from "./server/path-open-policy";
+import { enforceOpenPolicy, expandHomePath, inspectOpenTarget, resolveOpenPath } from "./server/path-open-policy";
 
 /**
  * Image types worth previewing, and the mime each one reports.
@@ -450,7 +450,7 @@ export default function contribute(server: PluginServerContext) {
 
   server.handle(imageRpc, async (input) => {
     const empty = { uri: null, mime: null, width: null, height: null, bytes: null };
-    const requested = stripSelector(input.path);
+    const requested = expandHomePath(stripSelector(input.path));
     if (!requested) return { ...empty, error: "No path" };
 
     const kind = requested.slice(requested.lastIndexOf(".") + 1).toLowerCase();

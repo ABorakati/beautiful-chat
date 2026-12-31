@@ -335,6 +335,7 @@ macOS always reveals the path with `open -R`, including an app bundle.
 On desktop and web, right-click a path link or inline code that contains an absolute path, or left-click a labeled markdown link targeting a local path or `file://` URL (such as `[Guide](/tmp/guide.md)`). On mobile/native, pressing a labeled local link reveals the file directly.
 The menu offers **Copy Selection** when text is selected, **Copy Path**, **Open in Default App**, and **Show in File Manager**.
 A relative path offers open and reveal actions only when the renderer supplies the agent's working folder.
+A path that starts with `~/` resolves to the home folder of the user who runs the daemon.
 A missing path or a launch error shows a message for five seconds.
 
 **Open in Default App** first asks the daemon to inspect the path without a launch.
