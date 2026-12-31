@@ -98,9 +98,10 @@ export function LiveToolCallRenderer({
   // A relayed `custom` message without a readable envelope reads as prose.
   const displayData: ToolCalloutData =
     calloutData.tool === "system" ? { ...calloutData, tool: "note" } : calloutData;
-  // Advisor notes open: a collapsed one says only "Advisor · 1 note".
+  // Advisor notes open unless alwaysFold is on: a collapsed one says only "Advisor · 1 note".
   const isExpanded =
-    displayData.tool === "advisor" || toolCardStartsExpanded(displayData, preferences);
+    (displayData.tool === "advisor" && !preferences.alwaysFold) ||
+    toolCardStartsExpanded(displayData, preferences);
 
   // Prefer Paseo's in-app file viewer (`paseo/file` on Paseo >=0.19) so remote,
   // mobile, and headless-daemon clients view files locally. Fall back to the

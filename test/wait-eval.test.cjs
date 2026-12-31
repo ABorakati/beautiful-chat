@@ -330,6 +330,9 @@ test("toolCardStartsExpanded: alwaysFold folds running and failed cards but keep
   const fold = { ...base, alwaysFold: true };
   assert.equal(toolCardStartsExpanded(failed, fold), false);
   assert.equal(toolCardStartsExpanded(running, fold), false);
+  const ask = buildToolCalloutData({ name: "ask", status: "completed", detail: { input: { questions: [{ question: "Pick a runtime?", options: [{ label: "Node.js" }] }] } } });
+  assert.equal(ask.tool, "ask");
+  assert.equal(toolCardStartsExpanded(ask, fold), true);
 });
 
 test("isStandaloneWait renders live and bare interrupted waits as one card, and settled waits collapsible", () => {

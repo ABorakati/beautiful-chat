@@ -346,18 +346,21 @@ function OptionButton({
   label,
   selected,
   onPress,
+  disabled = false,
   tokens,
 }: {
   label: string;
   selected: boolean;
   onPress(): void;
+  disabled?: boolean;
   tokens: ExtendedThemeTokens;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected }}
+      accessibilityState={{ selected, disabled }}
       aria-pressed={selected}
+      disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
         styles.simpleOption,
@@ -444,6 +447,7 @@ function MultiChoiceRow<T extends string>({
   values,
   options,
   onChange,
+  disabled = false,
   tokens,
 }: {
   title: string;
@@ -451,11 +455,12 @@ function MultiChoiceRow<T extends string>({
   values: readonly T[];
   options: ReadonlyArray<{ value: T; label: string }>;
   onChange(values: T[]): void;
+  disabled?: boolean;
   tokens: ExtendedThemeTokens;
 }) {
   return (
-    <View style={[styles.row, { borderTopColor: tokens.borderSubtle }]}>
-      <SettingText title={title} description={description} tokens={tokens} />
+    <View style={[styles.row, { borderTopColor: tokens.borderSubtle }, disabled && styles.disabled]}>
+      <SettingText title={title} description={description} chip={disabled ? "Disabled" : undefined} tokens={tokens} />
       <View style={styles.options}>
         {options.map((option) => {
           const selected = values.includes(option.value);
@@ -464,6 +469,7 @@ function MultiChoiceRow<T extends string>({
               key={option.value}
               label={option.label}
               selected={selected}
+              disabled={disabled}
               onPress={() =>
                 onChange(
                   options
@@ -869,7 +875,7 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
           <Section title="Timeline" tokens={tokens}>
             <ToggleRow
               title="Always fold tool calls"
-              description="Start every tool card folded, including running and failed calls, and open one only from its header. Agent questions stay open. Overrides the settings below."
+              description="Start every tool card folded, including running and failed calls, and open one only from its header. Agent questions stay open. Overrides the collapse settings below."
               value={preferences.alwaysFold}
               onChange={(alwaysFold) => updateEnhancerPreferences({ alwaysFold })}
               tokens={tokens}
@@ -880,6 +886,7 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
               values={preferences.collapseTools}
               options={TOOL_GROUP_OPTIONS}
               onChange={(values) => updateEnhancerPreferences({ collapseTools: COLLAPSIBLE_TOOL_GROUPS.filter((group) => values.includes(group)) })}
+              disabled={preferences.alwaysFold}
               tokens={tokens}
             />
             <ChoiceRow<`${CollapseLineLimit}`>
@@ -888,6 +895,7 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
               value={`${preferences.collapseLineLimit}`}
               options={LINE_LIMIT_OPTIONS}
               onChange={(value) => updateEnhancerPreferences({ collapseLineLimit: Number(value) as CollapseLineLimit })}
+              disabled={preferences.alwaysFold}
               tokens={tokens}
             />
             <ToggleRow
@@ -895,6 +903,7 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
               description="Open tool cards while their calls run, then apply the rules above. Disable this setting to apply those rules from the start."
               value={preferences.expandWhileRunning}
               onChange={(expandWhileRunning) => updateEnhancerPreferences({ expandWhileRunning })}
+              disabled={preferences.alwaysFold}
               tokens={tokens}
             />
             <ToggleRow
