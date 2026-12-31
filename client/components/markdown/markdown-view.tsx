@@ -19,7 +19,7 @@ import {
 import { classifyMarkdownLink } from "./link-target";
 import { HostMarkdown } from "./host-markdown";
 import { MarkdownImage } from "./markdown-image";
-import { fitColumnWidths, MIN_FIT_COLUMN, TABLE_END_PADDING } from "./table-layout";
+import { estimateTextWidth, fitColumnWidths, MIN_FIT_COLUMN, TABLE_END_PADDING } from "./table-layout";
 
 export { fitColumnWidths } from "./table-layout";
 
@@ -849,16 +849,16 @@ function inlineWidth(spans: MdInline[], size: number, ratio: number): number {
   for (const span of spans) {
     switch (span.kind) {
       case "text":
-        width += span.text.length * size * ratio;
+        width += estimateTextWidth(span.text, size, ratio);
         break;
       case "codeSpan":
-        width += span.text.length * size * CHAR_RATIO_MONO + CODE_CHIP_PADDING * 2;
+        width += estimateTextWidth(span.text, size, CHAR_RATIO_MONO) + CODE_CHIP_PADDING * 2;
         break;
       case "image":
-        width += span.alt.length * size * ratio;
+        width += estimateTextWidth(span.alt, size, ratio);
         break;
       case "filePath":
-        width += span.path.length * size * ratio;
+        width += estimateTextWidth(span.path, size, ratio);
         break;
       case "math":
         width += span.tex.length * size * ratio;
