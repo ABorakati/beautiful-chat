@@ -241,6 +241,7 @@ Devicon brand marks, and the file-manager link.
 | Prompts | Enhanced prompt bubble | Show the plugin's prompt bubble (hydrating pasted screenshots from the daemon timeline on Paseo 0.20+). Replacing the bubble still hides Paseo's inline Rewind menu; disable this setting for Paseo's native bubble with Rewind. |
 | Prompts | User Markdown | Format expanded prompts independently of Assistant markdown. Off by default. Disabling Enhanced prompt bubble remembers this choice. |
 | Prompts | Long prompts | Fold prompts over 15 or 30 lines to an 8-line preview. Paseo's own bubble does not fold. |
+| Timeline | Always fold tool calls | Off by default. Start every tool card folded, including running calls, failed calls, and advisor notes, and open one only from its header. Agent questions stay open. Overrides Collapse when finished, Collapse length, and Open while running. |
 | Timeline | Collapse when finished | Choose shell, write, edit, read, and other tool groups independently. Failed calls and agent questions stay open. |
 | Timeline | Collapse length | Fold every selected card, or only cards over 10, 20, or 50 lines. |
 | Timeline | Open while running | Open tool cards while their calls run, then apply the collapse rules. Disable this setting to apply those rules from the start. |
