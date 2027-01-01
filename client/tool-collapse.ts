@@ -1,5 +1,7 @@
 import type { ToolCalloutData } from "../shared/contracts";
+import { activityKind } from "./activity-kind";
 import type { CollapsibleToolGroup, EnhancerPreferences } from "./preferences";
+import type { ToolCallPayload } from "./tool-call-data";
 
 function toolGroup(tool: ToolCalloutData["tool"]): CollapsibleToolGroup {
   if (tool === "bash" || tool === "shell" || tool === "git") return "shell";
@@ -59,17 +61,20 @@ function bodyLines(data: ToolCalloutData): number {
 }
 
 /**
- * Whether a tool card opens. A failure always does, so the error is in view,
- * and so does a question, since folding it would hide what the agent asked.
- * A running card opens while it streams unless the reader turned that off,
- * and a finished one folds when its group is set to collapse and it runs
- * past the line limit.
+ * Initial state only. The reader's choice takes precedence in ToolCallout.
+ * Questions and other prompts may look like ordinary notes after conversion,
+ * so check the original call before collapsing a failure.
  */
 export function toolCardStartsExpanded(
   data: ToolCalloutData,
   preferences: EnhancerPreferences,
+  source?: ToolCallPayload,
 ): boolean {
-  if (data.status === "failed" || data.tool === "ask") return true;
+  if (data.tool === "ask") return true;
+  if (data.status === "failed") {
+    // Use the same alert exclusions even when the summary itself is disabled.
+    return !preferences.collapseFailedDetails || !source || activityKind(source, data, true) === null;
+  }
   if (data.status === "running" && preferences.expandWhileRunning) return true;
   if (!preferences.collapseTools.includes(toolGroup(data.tool))) return true;
   return preferences.collapseLineLimit > 0 && bodyLines(data) <= preferences.collapseLineLimit;

@@ -137,6 +137,14 @@ export interface EnhancerPreferences {
   markdownVariant: MarkdownVariantPreference;
   /** Let Paseo draw tool calls when its Chat display folds them. Web and desktop only. */
   paseoToolFolding: boolean;
+  /** Combine consecutive completed cards across turn footers on web and desktop. */
+  smartGrouping: boolean;
+  /** Include finished reasoning cards in activity groups. Live summaries stay separate. */
+  groupReasoning: boolean;
+  /** Show terminal failures in summaries with a visible failure count. */
+  groupFailedCalls: boolean;
+  /** Start individual failed cards collapsed, even outside a summary. */
+  collapseFailedDetails: boolean;
   /** Show reasoning while Paseo folds tool calls. */
   overviewReasoning: boolean;
   /** Tool card groups that fold shut once their call finishes. */
@@ -191,6 +199,10 @@ export const DEFAULT_PREFERENCES: Readonly<EnhancerPreferences> = {
   assistantMarkdown: true,
   markdownVariant: "document",
   paseoToolFolding: false,
+  smartGrouping: false,
+  groupReasoning: false,
+  groupFailedCalls: false,
+  collapseFailedDetails: false,
   overviewReasoning: true,
   collapseTools: [...COLLAPSIBLE_TOOL_GROUPS],
   collapseLineLimit: 0,

@@ -867,9 +867,44 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
           </Section>
 
           <Section title="Timeline" tokens={tokens}>
+            <ToggleRow
+              title="Smart grouping"
+              chip="Desktop & web"
+              description="Keep one summary per folded Paseo turn. Group adjacent tools and notes elsewhere. Enabling this turns off Let Paseo fold tool calls."
+              value={preferences.smartGrouping && !preferences.paseoToolFolding}
+              onChange={(smartGrouping) => updateEnhancerPreferences(
+                smartGrouping ? { smartGrouping, paseoToolFolding: false } : { smartGrouping },
+              )}
+              tokens={tokens}
+            />
+            {preferences.smartGrouping && !preferences.paseoToolFolding && (
+              <>
+                <ToggleRow
+                  title="Include reasoning summaries"
+                  description="Group completed reasoning cards with adjacent tools and notes. Streaming summaries stay separate."
+                  value={preferences.groupReasoning}
+                  onChange={(groupReasoning) => updateEnhancerPreferences({ groupReasoning })}
+                  tokens={tokens}
+                />
+                <ToggleRow
+                  title="Include failed calls"
+                  description="Include failed calls in group summaries with a red count. Questions and permission requests stay visible."
+                  value={preferences.groupFailedCalls}
+                  onChange={(groupFailedCalls) => updateEnhancerPreferences({ groupFailedCalls })}
+                  tokens={tokens}
+                />
+              </>
+            )}
+            <ToggleRow
+              title="Collapse failed details"
+              description="Keep the red “failed” label visible and hide the error details until you select the header. Applies to grouped and individual cards."
+              value={preferences.collapseFailedDetails}
+              onChange={(collapseFailedDetails) => updateEnhancerPreferences({ collapseFailedDetails })}
+              tokens={tokens}
+            />
             <MultiChoiceRow<CollapsibleToolGroup>
               title="Collapse when finished"
-              description="Fold the selected tool groups after completion. Failed calls and agent questions stay open, and each header still opens or closes its card."
+              description="Fold selected cards after successful completion. Agent questions stay open. Use each header to open or close its card."
               values={preferences.collapseTools}
               options={TOOL_GROUP_OPTIONS}
               onChange={(values) => updateEnhancerPreferences({ collapseTools: COLLAPSIBLE_TOOL_GROUPS.filter((group) => values.includes(group)) })}
@@ -895,7 +930,9 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
               description="Paseo draws tool calls when its Chat display folds them."
               chip="Desktop & web"
               value={preferences.paseoToolFolding}
-              onChange={(paseoToolFolding) => updateEnhancerPreferences({ paseoToolFolding })}
+              onChange={(paseoToolFolding) => updateEnhancerPreferences(
+                paseoToolFolding ? { paseoToolFolding, smartGrouping: false } : { paseoToolFolding },
+              )}
               tokens={tokens}
             />
             {preferences.paseoToolFolding && (
@@ -909,7 +946,7 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
             )}
             <ToggleRow
               title="Fold reasoning summaries"
-              description="Start reasoning summaries collapsed, including while streaming, unless Paseo's Auto-expand reasoning is enabled. Disable this setting to keep every summary open."
+              description="Start the text inside each reasoning card collapsed, even while streaming. Paseo's Always expand reasoning setting overrides this choice."
               value={preferences.collapseReasoning}
               onChange={(collapseReasoning) => updateEnhancerPreferences({ collapseReasoning })}
               tokens={tokens}

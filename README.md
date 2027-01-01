@@ -241,7 +241,11 @@ Devicon brand marks, and the file-manager link.
 | Prompts | Enhanced prompt bubble | Show the plugin's prompt bubble (hydrating pasted screenshots from the daemon timeline on Paseo 0.20+). Replacing the bubble still hides Paseo's inline Rewind menu; disable this setting for Paseo's native bubble with Rewind. |
 | Prompts | User Markdown | Format expanded prompts independently of Assistant markdown. Off by default. Disabling Enhanced prompt bubble remembers this choice. |
 | Prompts | Long prompts | Fold prompts over 15 or 30 lines to an 8-line preview. Paseo's own bubble does not fold. |
-| Timeline | Collapse when finished | Choose shell, write, edit, read, and other tool groups independently. Failed calls and agent questions stay open. |
+| Timeline | Smart grouping | Combine adjacent finished tool cards and notes across turns into an expandable summary on desktop and web. |
+| Timeline | Include reasoning summaries | Group finished reasoning cards alongside tools. Streaming summaries remain separate until they finish. |
+| Timeline | Include failed calls | Keep the failure count visible in red on a folded summary. Disable this to leave failed cards outside groups. |
+| Timeline | Collapse failed details | Show the red failed label on the card header and open the error details on demand. Works independently of grouping. |
+| Timeline | Collapse when finished | Choose shell, write, edit, read, and other successful tool calls independently. Agent questions stay open. |
 | Timeline | Collapse length | Fold every selected card, or only cards over 10, 20, or 50 lines. |
 | Timeline | Open while running | Open tool cards while their calls run, then apply the collapse rules. Disable this setting to apply those rules from the start. |
 | Timeline | Fold reasoning summaries | Start reasoning summaries collapsed, including while streaming, unless Paseo's Auto-expand reasoning setting is enabled. Expanded summaries include a bottom Collapse button. Disable this setting to keep every summary open. |
@@ -276,6 +280,43 @@ in 0.8, 0.15, or 0.16. A host change can break this feature without warning. It 
 which has no `localStorage`.
 
 ---
+
+## Smart grouping
+
+On desktop and web, **Smart grouping**, **Include reasoning summaries**, **Include failed calls** and **Collapse failed details**
+are off by default under **Settings → Plugins → Beautiful Chat → Timeline**.
+
+Paseo's **Collapse turns** counts work in a completed turn. Expand the native summary to
+see the cards directly. Smart grouping skips the indented rows, even if the turn header
+has scrolled off screen. It still groups adjacent cards outside native summaries, including
+work across turns. Choose **Full** to use only the plugin's summaries.
+
+A run of two or more finished cards becomes one line, even across turn footers. The line updates
+as new calls finish. Its label follows Paseo's UI font and size. Expand the line to inspect
+the cards under a single indent rail. Each tool's inline timestamp folds with the group.
+Expand it to see compact time cards and the original fork and metrics controls. Reply
+durations and footers outside the group keep their normal styling and position.
+
+![A shell command between two reasoning summaries and a failed task, folded and expanded](docs/images/smart-grouping.png)
+
+With **Include reasoning summaries** on, a command between two finished reasoning
+summaries joins both in one line. A single finished reasoning card also gets a compact
+disclosure. **Fold reasoning summaries** controls the text inside each card when shown.
+
+Opening and closing a group keeps its button on the first row. The chat briefly corrects
+position changes while the rows settle. Scrolling or pressing a key releases the hold.
+
+The summary counts tool calls, including notes for agent messages and background tasks.
+With **Include failed calls** enabled, even a single failed tool gets a summary with a red
+failure count. **Collapse failed details** controls the card inside a group or on its own.
+Click the red-labelled card header to see the error. Replies, prompts, active calls, agent
+errors and permission requests split the group. Native apps keep the original cards.
+Enabling **Let Paseo fold tool calls** turns off smart grouping and vice versa.
+
+Grouping uses the mounted web rows in each chat pane. It cannot join unloaded history,
+rows hidden inside Paseo's own summaries, or cards across gaps in virtual history.
+The plugin keeps the timeline intact. Folded groups release the detail components, including
+image previews and code highlighting. Expand groups before searching their contents.
 
 ## Paseo tool-folding handoff
 
@@ -515,6 +556,13 @@ esbuild .showcase/showcase.tsx --bundle --outfile=.showcase/showcase.js --jsx=au
 ```
 
 Then serve `.showcase/` and capture each `#shot-*` element.
+
+Run the offline Smart grouping test in Chrome with the same showcase shims.
+Set `CHROME_BIN` if Chrome is installed under a name other than `google-chrome`.
+
+```bash
+npm exec --yes --package=esbuild@0.27.3 -- node test/smart-grouping.browser.cjs
+```
 
 ## License
 

@@ -112,6 +112,7 @@ export default function contribute(client: PluginClientContext) {
     schema: z.object({
       name: z.string(),
       status: z.string(),
+      agentEvent: z.string().optional(),
       detail: z.record(z.string(), z.unknown()).optional(),
       callId: z.string().optional(),
       error: z.string().nullable().optional(),

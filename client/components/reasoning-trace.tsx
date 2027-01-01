@@ -18,9 +18,10 @@ interface ReasoningTraceProps {
   data: ReasoningTraceData;
   tokens: ExtendedThemeTokens;
   defaultExpanded?: boolean;
+  onExpansionChange?: (open: boolean) => void;
 }
 
-export function ReasoningTrace({ data, tokens, defaultExpanded = false }: ReasoningTraceProps) {
+export function ReasoningTrace({ data, tokens, defaultExpanded = false, onExpansionChange }: ReasoningTraceProps) {
   // Follows `defaultExpanded` until the reader explicitly toggles the card;
   // once toggled, their choice persists across streaming updates and completion.
   const [chosen, setChosen] = useState<boolean | null>(null);
@@ -28,12 +29,14 @@ export function ReasoningTrace({ data, tokens, defaultExpanded = false }: Reason
   const [activeStepId, setActiveStepId] = useState<string | null>(null);
 
   const toggleExpanded = useCallback(() => {
-    setChosen((current) => !(current ?? defaultExpanded));
-  }, [defaultExpanded]);
+    setChosen(!isExpanded);
+    onExpansionChange?.(!isExpanded);
+  }, [isExpanded, onExpansionChange]);
 
   const collapseTrace = useCallback(() => {
     setChosen(false);
-  }, []);
+    onExpansionChange?.(false);
+  }, [onExpansionChange]);
 
   const hasBodyContent = useMemo(
     () => data.steps.some((step) => Boolean(step.content?.trim()) || Boolean(step.codeSnippet)),
@@ -270,6 +273,7 @@ export function ReasoningTrace({ data, tokens, defaultExpanded = false }: Reason
   return (
     <View
       {...surfaceProps(frosted, glowing(tokens.isDark), selectionSurface)}
+      testID="bc-reasoning-summary"
       style={styles.wrapper}
     >
       <Pressable
@@ -306,12 +310,12 @@ export function ReasoningTrace({ data, tokens, defaultExpanded = false }: Reason
               ) : null}
               {data.steps.length > 0 ? (
                 <Text selectable style={styles.badge}>
-                  {data.steps.length} steps
+                  {data.steps.length} {data.steps.length === 1 ? "step" : "steps"}
                 </Text>
               ) : null}
               {data.totalTokens > 0 ? (
                 <Text selectable style={styles.badge}>
-                  {data.totalTokens.toLocaleString()} tokens
+                  {data.totalTokens.toLocaleString()} {data.totalTokens === 1 ? "token" : "tokens"}
                 </Text>
               ) : null}
             </View>

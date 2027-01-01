@@ -1,5 +1,6 @@
 /** Private Paseo settings. The plugin SDK does not expose this record. */
 export interface HostAppSettings {
+  language?: unknown;
   uiFontFamily?: unknown;
   monoFontFamily?: unknown;
   codeFontSize?: unknown;

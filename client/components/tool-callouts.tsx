@@ -138,6 +138,8 @@ interface ToolCalloutProps {
   data: ToolCalloutData;
   tokens: ExtendedThemeTokens;
   defaultExpanded?: boolean;
+  /** Keep the reader's choice while a surrounding group unmounts its details. */
+  onExpansionChange?: (expanded: boolean) => void;
   /** Shows a path in the machine's own file manager. */
   onRevealPath?: (path: string) => void;
   /**
@@ -154,6 +156,7 @@ export function ToolCallout({
   data,
   tokens,
   defaultExpanded = true,
+  onExpansionChange,
   onRevealPath,
   imageFile,
   startedAt,
@@ -635,7 +638,10 @@ export function ToolCallout({
       {...surfaceProps(frosted, glowing(tokens.isDark), selectionSurface)}
       style={styles.container}
     >
-      <Pressable onPress={() => setChosen(!expanded)} style={styles.header}>
+      <Pressable onPress={() => {
+        setChosen(!expanded);
+        onExpansionChange?.(!expanded);
+      }} style={styles.header}>
         <View style={styles.headerLeft}>
           {data.tool === "wait" ? (
             <AnimatedHourglass active={isRunning} size={13} color={iconColor} />

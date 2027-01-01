@@ -40,6 +40,8 @@ export function toJsonValue(value: unknown): JsonValue {
 export interface ToolCallPayload {
   name: string;
   status: string;
+  /** Older hosts use agent_message for both messages and permission requests. */
+  agentEvent?: string;
   detail?: Record<string, unknown>;
   callId?: string;
   error?: string | null;
@@ -57,6 +59,7 @@ export interface ToolCallPayload {
 export interface ToolCallSourceItem {
   name: string;
   status: string;
+  agentMessage?: unknown;
   detail?: unknown;
   callId?: string;
   error?: unknown;
@@ -67,6 +70,7 @@ export function buildToolCallPayload(
   item: ToolCallSourceItem,
   phase: string,
 ): ToolCallPayload {
+  const agentEvent = extractStringProp(item.agentMessage, "event");
   const detail =
     item.detail && typeof item.detail === "object"
       ? (toJsonValue(item.detail) as Record<string, unknown>)
@@ -74,6 +78,7 @@ export function buildToolCallPayload(
   return {
     name: item.name,
     status: item.status,
+    ...(agentEvent ? { agentEvent } : {}),
     ...(detail ? { detail } : {}),
     ...(item.callId ? { callId: item.callId } : {}),
     error: extractErrorText(item.error),
@@ -732,15 +737,13 @@ export function buildToolCalloutData(data: ToolCallPayload): ToolCalloutData {
   const editNew =
     (typeof detail.newString === "string" ? detail.newString : undefined) ??
     (typeof input.newString === "string" ? input.newString : undefined);
-  const computedEditDiff: string | undefined =
-    editOld !== undefined || editNew !== undefined
-      ? buildUnifiedDiffText(editOld ?? "", editNew ?? "")
-      : undefined;
   const diff: string | undefined =
     (typeof detail.unifiedDiff === "string" ? detail.unifiedDiff : undefined) ||
     (typeof detail.diff === "string" ? detail.diff : undefined) ||
     extractStringProp(output, "diff") ||
-    computedEditDiff;
+    (editOld !== undefined || editNew !== undefined
+      ? buildUnifiedDiffText(editOld ?? "", editNew ?? "")
+      : undefined);
 
   // A tool that answers with content blocks carries its prose in
   // `content[0].text`. That text is allowed to be empty — a `hub wait` job

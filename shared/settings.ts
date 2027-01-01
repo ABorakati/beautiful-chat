@@ -50,6 +50,10 @@ export const preferenceOverridesSchema = z.object({
   markCustomColor: hex,
   boldCustomColor: hex,
   paseoToolFolding: boolean,
+  smartGrouping: boolean,
+  groupReasoning: boolean,
+  groupFailedCalls: boolean,
+  collapseFailedDetails: boolean,
   overviewReasoning: boolean,
   collapseTools: optional(
     z.array(z.enum(["shell", "write", "edit", "read", "other"])).transform((groups) => [...new Set(groups)]),
