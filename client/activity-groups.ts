@@ -39,11 +39,12 @@ function describe(group: Activity[], chinese: boolean) {
 const ROW = '[data-history-row-id][data-message-id][data-plugin-row="true"]';
 const CHAT = '[data-testid="agent-chat-scroll"]';
 const FOOTER = '[data-testid="turn-footer"]:has([data-testid="turn-footer-timing-label"])';
-// Restyle the native timing slot in place. The original fork, copy, metrics
-// and duration controls stay interactive. Running and permission rows have no
-// timing label and keep their own layout.
+// Only direct timing slots on grouped tools belong to the disclosure.
+// Reply footers, the live auxiliary area and permissions stay with Paseo.
+const GROUP_TIME = `${CHAT} ${ROW}[data-bc-expanded] > ${FOOTER}`;
 const RULES = `
 ${CHAT} ${ROW}[data-bc-member],
+${CHAT} ${ROW}[data-bc-summary] > ${FOOTER},
 button[data-bc-activity="summary"] + [data-bc-card],
 button[data-bc-activity][hidden] { display: none !important }
 button[data-bc-activity]:not([hidden]) {
@@ -79,28 +80,23 @@ button:is([data-bc-activity="open"], [data-bc-activity="detail"]) + [data-bc-car
   margin-left: 1px; border-left-style: solid;
   border-left-width: 1px; padding-left: 19px;
 }
-[data-bc-timeline] ${FOOTER} {
-  position: relative; margin-block: 0 !important; padding-block: 4px !important;
-  padding-inline: 8px !important; box-sizing: border-box;
+${GROUP_TIME} {
+  position: relative; margin-block: 0 !important; padding: 4px 8px 4px 29px !important;
+  box-sizing: border-box;
 }
-[data-bc-timeline] [data-bc-expanded] > ${FOOTER} {
-  padding-left: 29px !important;
-}
-[data-bc-timeline] [data-bc-expanded] > ${FOOTER}::before {
+${GROUP_TIME}::before {
   content: ""; position: absolute; inset: 0 auto 0 9px; width: 1px;
   background: var(--colors-border, #8882); pointer-events: none;
 }
-[data-bc-timeline] ${FOOTER} > div,
-[data-bc-timeline] [data-testid="bc-reply-time"] {
+${GROUP_TIME} > div {
   display: flex; align-items: center; box-sizing: border-box; min-height: 26px !important;
   padding: 0 10px !important; border-radius: 10px; font-variant-numeric: tabular-nums;
   background-color: color-mix(in srgb, var(--colors-foreground-muted, #879691) 5%, transparent);
   border: 1px solid color-mix(in srgb, var(--colors-foreground-muted, #879691) 14%, transparent);
 }
-[data-bc-timeline] ${FOOTER} > div:hover {
+${GROUP_TIME} > div:hover {
   background-color: color-mix(in srgb, var(--colors-foreground-muted, #879691) 9%, transparent);
 }
-[data-bc-timeline] [data-testid="bc-reply-time"] { margin-block: 4px !important }
 `;
 
 type Mode = "member" | "summary" | "single" | "open" | "detail";
@@ -138,31 +134,6 @@ interface Activity {
 }
 
 const panes = new WeakMap<Element, ReturnType<typeof createPane>>();
-const styles = new WeakMap<Element, { users: number; sheet: HTMLStyleElement }>();
-
-/** Keep time cards stable when the last group scrolls out but replies remain. */
-export function retainTimelineStyle(node: unknown) {
-  if (typeof Element === "undefined" || !(node instanceof Element)) return;
-  const chat = node.closest(CHAT);
-  if (!chat) return;
-  let current = styles.get(chat);
-  if (!current) {
-    const sheet = document.createElement("style");
-    sheet.textContent = RULES;
-    document.head.append(sheet);
-    chat.setAttribute("data-bc-timeline", "");
-    current = { sheet, users: 0 };
-    styles.set(chat, current);
-  }
-  const handle = current;
-  handle.users++;
-  return () => {
-    if (--handle.users) return;
-    handle.sheet.remove();
-    chat.removeAttribute("data-bc-timeline");
-    styles.delete(chat);
-  };
-}
 
 function setView(entry: Activity, view: ActivityView) {
   const { button, row, view: old } = entry;
@@ -170,6 +141,9 @@ function setView(entry: Activity, view: ActivityView) {
   const expanded = view.mode === "open" || view.mode === "detail";
   if (row.hasAttribute("data-bc-expanded") !== expanded) {
     row.toggleAttribute("data-bc-expanded", expanded);
+  }
+  if (row.hasAttribute("data-bc-summary") !== (view.mode === "summary")) {
+    row.toggleAttribute("data-bc-summary", view.mode === "summary");
   }
   if (row.hasAttribute("data-bc-member") !== (view.mode === "member")) {
     row.toggleAttribute("data-bc-member", view.mode === "member");
@@ -194,7 +168,9 @@ function adjacent(left: Activity, right: Activity) {
 function createPane(parent: Element) {
   const rows = new Map<Element, Activity>();
   const chat = parent.closest(CHAT)!;
-  const releaseStyle = retainTimelineStyle(parent);
+  const style = document.createElement("style");
+  style.textContent = RULES;
+  document.head.append(style);
   const language = readHostAppSettings().language;
   const chinese = /^zh\b/i.test(
     typeof language === "string" && language !== "system" ? language : navigator.language,
@@ -306,6 +282,7 @@ function createPane(parent: Element) {
         row.setAttribute("data-bc-member", "");
       } else if (row.hasAttribute("data-index") && (follows || entry.failed)) {
         // Reserve the native 32px disclosure before the first measurement.
+        row.setAttribute("data-bc-summary", "");
         button.hidden = false;
       }
       if (prev && follows && (!prev.view || prev.view.mode === "member")) {
@@ -317,11 +294,12 @@ function createPane(parent: Element) {
         button.hidden = true;
         row.removeAttribute("data-bc-member");
         row.removeAttribute("data-bc-expanded");
+        row.removeAttribute("data-bc-summary");
         rows.delete(row);
         if (rows.size) return schedule(row.previousElementSibling, row.nextElementSibling);
         children.disconnect();
         attributes.disconnect();
-        releaseStyle?.();
+        style.remove();
         panes.delete(parent);
       };
     },

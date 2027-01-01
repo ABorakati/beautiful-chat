@@ -98,7 +98,7 @@ export function AssistantFooter({ text, at, tokens }: AssistantFooterProps) {
   const time = formatReplyTime(at);
 
   return (
-    <View testID="bc-reply-time" style={styles.container}>
+    <View style={styles.container}>
       <CopyFallbackDialog text={fallbackText} onClose={() => setFallbackText(null)} tokens={tokens} />
       <Pressable
         accessibilityRole="button"

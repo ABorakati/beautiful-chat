@@ -48,10 +48,11 @@ function Card({ row }: { row: Row }) {
 }
 
 let forkClicks = 0;
-function Timing() {
+function Timing({ reply = false }: { reply?: boolean }) {
   return (
     <footer data-testid="turn-footer" style={{ marginTop: 20, paddingInline: 8, color: colors.foregroundMuted }}>
       <div style={{ display: "flex", gap: 8, minHeight: 56, paddingBottom: 32, alignItems: "center" }}>
+        {reply && <button type="button" aria-label="Copy">Copy</button>}
         <button type="button" aria-label="Fork" onClick={() => forkClicks++}
           style={{ display: "flex", color: "inherit", padding: 0, border: 0, background: "none" }}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -59,7 +60,7 @@ function Timing() {
             <path d="M4 9V4h5M4 4l9 9v7M14 9l5-5m-5 0h5v5" />
           </svg>
         </button>
-        <span style={{ fontSize: 13 }} data-testid="turn-footer-timing-label">11:42 AM</span>
+        <span style={{ fontSize: 13 }} data-testid="turn-footer-timing-label">{reply ? "Worked for 1m 5s" : "11:42 AM"}</span>
       </div>
     </footer>
   );
@@ -75,7 +76,7 @@ function Chat({ rows }: { rows: Row[] }) {
             <div style={{ padding: "0 8px" }}>
               {row.name === "reply" ? <p>All checks passed.</p> : <Card row={row} />}
             </div>
-            {!row.noFooter && <Timing />}
+            {!row.noFooter && <Timing reply={row.name === "reply"} />}
           </div>
         ))}
       </div>
@@ -132,11 +133,35 @@ async function test() {
   }
   await show([a]);
   check(!visible("button[data-bc-activity]").length && visible("footer").length === 1, "singleton");
+  // The duration above a group belongs to the previous reply. Only timing
+  // slots inside the actual tool rows participate in the disclosure.
+  const reply = note("prior", "reply");
+  await show([reply]);
+  const previous = visible("footer")[0]!;
+  const original = getComputedStyle(previous).marginTop;
+  const height = previous.getBoundingClientRect().height;
+  await show([reply, a, b, c]);
+  check(previous.isConnected && visible("footer").length === 1 && visible("footer")[0] === previous,
+    "only the previous reply footer remains after folding");
+  check(getComputedStyle(previous).marginTop === original && previous.getBoundingClientRect().height === height,
+    "the reply keeps native spacing");
+  const slot = previous.firstElementChild!;
+  check(getComputedStyle(slot).borderRadius === "0px" && previous.innerText.includes("Worked for"),
+    "reply duration is not a time card");
+  summary().click();
+  await tick();
+  check(visible("footer").length === 4 && visible('button[aria-label="Copy"]').length === 1,
+    "expand only the three task footers");
+  check(getComputedStyle(slot).borderRadius === "0px" && previous.getBoundingClientRect().height === height,
+    "opening a group does not style the preceding reply");
+  summary().click();
+  await tick();
+  check(visible("footer").length === 1 && visible("footer")[0] === previous, "restore our own rows only");
   for (const extraWrappers of [1, 0, 2]) {
     // Standalone notification and incoming agent message between native turns.
     const run = [failed, c, b].map(row => ({ ...row, extraWrappers }));
     await show(run);
-    check(summary().title.endsWith("1 failed") && visible("footer").length === 1,
+    check(summary().title.endsWith("1 failed") && visible("footer").length === 0,
       "flat notifications and messages fold through transparent wrappers");
     await show(run.map(row => ({ ...row, nested: true })));
     check(!visible("button[data-bc-activity]").length && visible("[data-bc-card]").length === 3,
@@ -144,7 +169,7 @@ async function test() {
   }
   await show([a, b, c]);
   check(summary().textContent === "Ran 1 command, received 1 task update, and handled 1 agent message", "mixed counts");
-  check(visible("footer").length === 1 && visible("[data-bc-card]").length === 0, "one footer");
+  check(visible("footer").length === 0 && visible("[data-bc-card]").length === 0, "fold all task times");
   check(visible("aside").length === 1, "host permissions must be visible");
   const contentLeft = summary().parentElement!.getBoundingClientRect().left;
   const bounds = summary().getBoundingClientRect();
@@ -179,18 +204,18 @@ async function test() {
   check(summary().textContent?.startsWith("Ran 2 commands") && visible("[data-bc-card]").length === 4, "live append");
   summary().click();
   await tick();
-  check(visible("footer").length === 1 && document.activeElement === summary(), "collapse and focus");
+  check(visible("footer").length === 0 && document.activeElement === summary(), "collapse and focus");
   await show([a, b, { ...c, status: "running" }]);
-  check(visible("footer").length === 2, "running tool");
+  check(visible("footer").length === 1, "running tool");
   await show([a, b, c]);
-  check(visible("footer").length === 1, "stream completion");
+  check(visible("footer").length === 0, "stream completion");
   const last = document.querySelector('[data-history-row-id="c"]')!;
   last.removeAttribute("data-plugin-row");
   await tick();
-  check(visible("[data-bc-card]").length === 1 && visible("footer").length === 2, "unknown row layout");
+  check(visible("[data-bc-card]").length === 1 && visible("footer").length === 1, "unknown row layout");
   last.setAttribute("data-plugin-row", "true");
   await tick();
-  check(visible("footer").length === 1, "restored host marker");
+  check(visible("footer").length === 0, "restored host marker");
 
   await show([{ ...a, size: 17 }, b, c, { ...failed, size: 17 }]);
   check(getComputedStyle(summary()).fontSize === "17px", "custom UI size");
@@ -252,12 +277,12 @@ async function test() {
   check(visible("button[data-bc-activity]").length === 2, "separate panes");
   visible("button[data-bc-activity]")[1]!.click();
   await tick();
-  check(visible("[data-bc-card]").length === 2 && visible("footer").length === 3, "expand just one pane");
+  check(visible("[data-bc-card]").length === 2 && visible("footer").length === 2, "expand just one pane");
 
   await show([{ ...a, index: 2 }, { ...b, index: 5 }]);
   check(visible("footer").length === 2, "virtual history gap");
   await show([{ ...a, index: 2 }, { ...b, index: 3 }]);
-  check(visible("footer").length === 1, "adjacent virtual rows");
+  check(visible("footer").length === 0, "adjacent virtual rows");
   const windows = Array.from({ length: 14 }, (_, index) =>
     ({ ...note("page-" + index, index % 3 === 2 ? "reply" : "Bash"), index }));
   await show(windows.slice(0, 11));
@@ -274,7 +299,7 @@ async function test() {
   const history = Array.from({ length: 120 }, (_, i) => note("history-" + i));
   await show(history);
   check(!document.querySelector("[data-bc-card]"), "folded history unmounts every card");
-  check(summary().textContent === "Ran 120 commands" && visible("footer").length === 1, "long history");
+  check(summary().textContent === "Ran 120 commands" && visible("footer").length === 0, "long history");
   await show([...history, a, b, c]);
   check(summary().textContent?.startsWith("Ran 121 commands"), "append to collapsed history");
   summary().click();
@@ -288,7 +313,7 @@ async function test() {
   await updateEnhancerPreferences({ smartGrouping: false });
   await tick();
   check(visible("footer").length === 3 && !document.querySelector("[data-bc-activity]"), "disable");
-  check(!document.querySelector("[data-bc-member],[data-bc-expanded],[data-bc-timeline]"), "restore host rows");
+  check(!document.querySelector("[data-bc-member],[data-bc-expanded],[data-bc-summary]"), "restore host rows");
   await updateEnhancerPreferences({ smartGrouping: true });
   await tick();
   check(summary().textContent === "运行了 1 个命令，收到了 1 条任务通知，并处理了 1 条智能体消息", "re-enable in Chinese");

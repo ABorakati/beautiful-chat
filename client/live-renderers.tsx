@@ -43,7 +43,7 @@ import type { ToolCalloutData, ReasoningTraceData, NoticeCalloutData } from "../
 import { revealPathRpc } from "../shared/file-rpc";
 import { useImageFile } from "./image-file";
 import { activityKind } from "./activity-kind";
-import { createActivityStore, registerActivity, retainTimelineStyle } from "./activity-groups";
+import { createActivityStore, registerActivity } from "./activity-groups";
 
 export type LiveToolCallPayload = ToolCallPayload;
 
@@ -62,14 +62,6 @@ export interface LiveNoticePayload {
   level: string;
   message: string;
   fatal?: boolean;
-}
-
-function useTimelineSurface(enabled: boolean) {
-  const ref = useRef<View>(null);
-  useLayoutEffect(() => {
-    if (enabled && Platform.OS === "web") return retainTimelineStyle(ref.current);
-  }, [enabled]);
-  return ref;
 }
 
 export function LiveToolCallRenderer({
@@ -198,7 +190,6 @@ function ToolDetails({ agentId, theme, calloutData, data, envelope, at, manual }
   const workspaceId = useAgent(agentId, (agent) => agent.workspaceId);
   const preferences = useEnhancerPreferences();
   const tokens = useThemeTokens(theme.colors, preferences);
-  const surface = useTimelineSurface(preferences.smartGrouping && !preferences.paseoToolFolding);
   useSelectionActions(tokens, preferences.selectionActions);
   usePointerGlow(preferences.pointerGlow);
   useFrostedGlass(preferences.frostedGlass);
@@ -258,7 +249,7 @@ function ToolDetails({ agentId, theme, calloutData, data, envelope, at, manual }
   }
 
   return (
-    <View ref={surface} {...surfaceProps(hostFontEscape, pathContextProps(agentId, cwd, workspaceId) ?? {})}>
+    <View {...surfaceProps(hostFontEscape, pathContextProps(agentId, cwd, workspaceId) ?? {})}>
       <ToolCallout
         data={calloutData}
         tokens={tokens}
@@ -406,7 +397,6 @@ export function LiveAssistantRenderer({
   timestamp,
 }: PluginTimelineItemProps<LiveAssistantPayload>) {
   const preferences = useEnhancerPreferences();
-  const surface = useTimelineSurface(preferences.smartGrouping && !preferences.paseoToolFolding);
   const tokens = useThemeTokens(theme.colors, preferences);
   useSelectionActions(tokens, preferences.selectionActions);
   usePointerGlow(preferences.pointerGlow);
@@ -450,7 +440,7 @@ export function LiveAssistantRenderer({
   const envelope = useMemo(() => parseSystemEnvelope(item.data.text), [item.data.text]);
 
   return (
-    <View ref={surface} {...surfaceProps(hostFontEscape, pathContextProps(agentId, cwd, workspaceId) ?? {})}>
+    <View {...surfaceProps(hostFontEscape, pathContextProps(agentId, cwd, workspaceId) ?? {})}>
       {envelope ? (
         <SystemCard envelope={envelope} tokens={tokens} />
       ) : (

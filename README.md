@@ -292,8 +292,9 @@ work across turns. Choose **Full** to use only the plugin's summaries.
 
 A run of two or more finished cards becomes one line, even across turn footers. The line updates
 as new calls finish. Its label follows Paseo's UI font and size. Expand the line to inspect
-the cards under a single indent rail. The latest time stays visible when folded.
-Expand the group to see each available timestamp and use its original fork and metrics controls.
+the cards under a single indent rail. Each tool's inline timestamp folds with the group.
+Expand it to see compact time cards and the original fork and metrics controls. Reply
+durations and footers outside the group keep their normal styling and position.
 
 ![A summary of commands, an agent message and a task update, collapsed and expanded](docs/images/smart-grouping.png)
 
