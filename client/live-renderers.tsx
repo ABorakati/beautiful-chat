@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { View } from "react-native";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Platform, View } from "react-native";
 import { useAgent, usePaseo, useRpc } from "@getpaseo/plugin/client";
 import { useRevealedText } from "@getpaseo/plugin/client/react-native";
 import type { PluginTimelineItemProps } from "@getpaseo/plugin/client";
@@ -42,6 +42,8 @@ import type { ToolCallPayload } from "./tool-call-data";
 import type { ToolCalloutData, ReasoningTraceData, NoticeCalloutData } from "../shared/contracts";
 import { revealPathRpc } from "../shared/file-rpc";
 import { useImageFile } from "./image-file";
+import { activityKind } from "./activity-kind";
+import { registerActivity } from "./activity-groups";
 
 export type LiveToolCallPayload = ToolCallPayload;
 
@@ -98,6 +100,14 @@ export function LiveToolCallRenderer({
   // A relayed `custom` message without a readable envelope reads as prose.
   const displayData: ToolCalloutData =
     calloutData.tool === "system" ? { ...calloutData, tool: "note" } : calloutData;
+  const summary = useRef<HTMLButtonElement>(null);
+  const envelope = calloutData.tool === "system" ? parseSystemEnvelope(calloutData.text ?? "") : null;
+  const group = Platform.OS === "web" && typeof document !== "undefined" && !envelope &&
+    preferences.smartGrouping && !preferences.paseoToolFolding;
+  const activity = group ? activityKind(data, displayData) : null;
+  useLayoutEffect(() => {
+    if (activity && summary.current) return registerActivity(summary.current, agentId, activity);
+  }, [activity, agentId]);
   // Advisor notes open: a collapsed one says only "Advisor · 1 note".
   const isExpanded =
     displayData.tool === "advisor" || toolCardStartsExpanded(displayData, preferences);
@@ -145,27 +155,38 @@ export function LiveToolCallRenderer({
   // envelope the plugin can read, the row draws the same standalone card an
   // `error` item uses. Text it cannot read falls through to the prose card
   // below, so an unknown custom type still shows its words.
-  if (calloutData.tool === "system") {
-    const envelope = parseSystemEnvelope(calloutData.text ?? "");
-    if (envelope) {
-      return (
-        <View {...surfaceProps(hostFontEscape, agentSurfaceProps(agentId))}>
-          <SystemCard envelope={envelope} tokens={tokens} />
-        </View>
-      );
-    }
+  if (envelope) {
+    return (
+      <View {...surfaceProps(hostFontEscape, agentSurfaceProps(agentId))}>
+        <SystemCard envelope={envelope} tokens={tokens} />
+      </View>
+    );
   }
 
+  const card = (
+    <ToolCallout
+      data={displayData}
+      tokens={tokens}
+      defaultExpanded={isExpanded}
+      onRevealPath={handleRevealPath}
+      imageFile={imageFile}
+      startedAt={timestamp.getTime()}
+    />
+  );
   return (
     <View {...surfaceProps(hostFontEscape, pathContextProps(agentId, cwd, workspaceId) ?? {})}>
-      <ToolCallout
-        data={displayData}
-        tokens={tokens}
-        defaultExpanded={isExpanded}
-        onRevealPath={handleRevealPath}
-        imageFile={imageFile}
-        startedAt={timestamp.getTime()}
-      />
+      {group ? (
+        <>
+          <button
+            type="button"
+            data-bc-activity=""
+            hidden
+            ref={summary}
+            style={{ color: tokens.foregroundMuted, fontFamily: tokens.fontUi, fontSize: tokens.fs(13) }}
+          />
+          <div data-bc-card="">{card}</div>
+        </>
+      ) : card}
       <ChecklistFeed agentId={agentId} />
       <ReasoningFeed agentId={agentId} />
       <TimelineTailHub

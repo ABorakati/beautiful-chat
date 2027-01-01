@@ -137,6 +137,8 @@ export interface EnhancerPreferences {
   markdownVariant: MarkdownVariantPreference;
   /** Let Paseo draw tool calls when its Chat display folds them. Web and desktop only. */
   paseoToolFolding: boolean;
+  /** Combine consecutive completed cards across turn footers on web and desktop. */
+  smartGrouping: boolean;
   /** Show reasoning while Paseo folds tool calls. */
   overviewReasoning: boolean;
   /** Tool card groups that fold shut once their call finishes. */
@@ -191,6 +193,7 @@ export const DEFAULT_PREFERENCES: Readonly<EnhancerPreferences> = {
   assistantMarkdown: true,
   markdownVariant: "document",
   paseoToolFolding: false,
+  smartGrouping: false,
   overviewReasoning: true,
   collapseTools: [...COLLAPSIBLE_TOOL_GROUPS],
   collapseLineLimit: 0,

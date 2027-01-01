@@ -40,6 +40,8 @@ export function toJsonValue(value: unknown): JsonValue {
 export interface ToolCallPayload {
   name: string;
   status: string;
+  /** Older hosts use agent_message for both messages and permission requests. */
+  agentEvent?: string;
   detail?: Record<string, unknown>;
   callId?: string;
   error?: string | null;
@@ -57,6 +59,7 @@ export interface ToolCallPayload {
 export interface ToolCallSourceItem {
   name: string;
   status: string;
+  agentMessage?: unknown;
   detail?: unknown;
   callId?: string;
   error?: unknown;
@@ -67,6 +70,7 @@ export function buildToolCallPayload(
   item: ToolCallSourceItem,
   phase: string,
 ): ToolCallPayload {
+  const agentEvent = extractStringProp(item.agentMessage, "event");
   const detail =
     item.detail && typeof item.detail === "object"
       ? (toJsonValue(item.detail) as Record<string, unknown>)
@@ -74,6 +78,7 @@ export function buildToolCallPayload(
   return {
     name: item.name,
     status: item.status,
+    ...(agentEvent ? { agentEvent } : {}),
     ...(detail ? { detail } : {}),
     ...(item.callId ? { callId: item.callId } : {}),
     error: extractErrorText(item.error),

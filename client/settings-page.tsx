@@ -867,6 +867,16 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
           </Section>
 
           <Section title="Timeline" tokens={tokens}>
+            <ToggleRow
+              title="Smart grouping"
+              chip="Desktop & web"
+              description="Combine consecutive finished tools and notes across turns. Expand the summary to see the original cards. Enabling this turns off Paseo tool folding."
+              value={preferences.smartGrouping && !preferences.paseoToolFolding}
+              onChange={(smartGrouping) => updateEnhancerPreferences(
+                smartGrouping ? { smartGrouping, paseoToolFolding: false } : { smartGrouping },
+              )}
+              tokens={tokens}
+            />
             <MultiChoiceRow<CollapsibleToolGroup>
               title="Collapse when finished"
               description="Fold the selected tool groups after completion. Failed calls and agent questions stay open, and each header still opens or closes its card."
@@ -895,7 +905,9 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
               description="Paseo draws tool calls when its Chat display folds them."
               chip="Desktop & web"
               value={preferences.paseoToolFolding}
-              onChange={(paseoToolFolding) => updateEnhancerPreferences({ paseoToolFolding })}
+              onChange={(paseoToolFolding) => updateEnhancerPreferences(
+                paseoToolFolding ? { paseoToolFolding, smartGrouping: false } : { paseoToolFolding },
+              )}
               tokens={tokens}
             />
             {preferences.paseoToolFolding && (

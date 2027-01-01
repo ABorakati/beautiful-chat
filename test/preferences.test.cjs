@@ -112,6 +112,19 @@ for (const platform of ["android", "web"]) {
   });
 }
 
+test("smart grouping persists across web clients and can yield to host folding", async () => {
+  const server = host();
+  const first = harness("web").preferences;
+  await first.initializeEnhancerPreferences(server.rpc);
+  await first.updateEnhancerPreferences({ smartGrouping: true, paseoToolFolding: false });
+  const next = harness("web").preferences;
+  await next.initializeEnhancerPreferences(server.rpc);
+  assert.equal(next.getEnhancerPreferences().smartGrouping, true);
+  await next.updateEnhancerPreferences({ smartGrouping: false, paseoToolFolding: true });
+  assert.equal(server.values.preferences.smartGrouping, false);
+  assert.equal(server.values.preferences.paseoToolFolding, true);
+});
+
 test("native writes survive a fresh client without localStorage", async () => {
   const server = host();
   const first = harness("ios").preferences;
