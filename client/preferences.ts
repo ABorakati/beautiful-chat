@@ -139,6 +139,8 @@ export interface EnhancerPreferences {
   paseoToolFolding: boolean;
   /** Combine consecutive completed cards across turn footers on web and desktop. */
   smartGrouping: boolean;
+  /** Show terminal failures in summaries with a visible failure count. */
+  groupFailedCalls: boolean;
   /** Show reasoning while Paseo folds tool calls. */
   overviewReasoning: boolean;
   /** Tool card groups that fold shut once their call finishes. */
@@ -194,6 +196,7 @@ export const DEFAULT_PREFERENCES: Readonly<EnhancerPreferences> = {
   markdownVariant: "document",
   paseoToolFolding: false,
   smartGrouping: false,
+  groupFailedCalls: false,
   overviewReasoning: true,
   collapseTools: [...COLLAPSIBLE_TOOL_GROUPS],
   collapseLineLimit: 0,

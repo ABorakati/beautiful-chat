@@ -116,10 +116,13 @@ test("smart grouping persists across web clients and can yield to host folding",
   const server = host();
   const first = harness("web").preferences;
   await first.initializeEnhancerPreferences(server.rpc);
-  await first.updateEnhancerPreferences({ smartGrouping: true, paseoToolFolding: false });
+  await first.updateEnhancerPreferences({ smartGrouping: true, groupFailedCalls: false, paseoToolFolding: false });
   const next = harness("web").preferences;
   await next.initializeEnhancerPreferences(server.rpc);
   assert.equal(next.getEnhancerPreferences().smartGrouping, true);
+  assert.equal(next.getEnhancerPreferences().groupFailedCalls, false);
+  await next.updateEnhancerPreferences({ groupFailedCalls: true });
+  assert.equal(server.values.preferences.groupFailedCalls, true);
   await next.updateEnhancerPreferences({ smartGrouping: false, paseoToolFolding: true });
   assert.equal(server.values.preferences.smartGrouping, false);
   assert.equal(server.values.preferences.paseoToolFolding, true);

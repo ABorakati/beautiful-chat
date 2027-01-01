@@ -737,15 +737,13 @@ export function buildToolCalloutData(data: ToolCallPayload): ToolCalloutData {
   const editNew =
     (typeof detail.newString === "string" ? detail.newString : undefined) ??
     (typeof input.newString === "string" ? input.newString : undefined);
-  const computedEditDiff: string | undefined =
-    editOld !== undefined || editNew !== undefined
-      ? buildUnifiedDiffText(editOld ?? "", editNew ?? "")
-      : undefined;
   const diff: string | undefined =
     (typeof detail.unifiedDiff === "string" ? detail.unifiedDiff : undefined) ||
     (typeof detail.diff === "string" ? detail.diff : undefined) ||
     extractStringProp(output, "diff") ||
-    computedEditDiff;
+    (editOld !== undefined || editNew !== undefined
+      ? buildUnifiedDiffText(editOld ?? "", editNew ?? "")
+      : undefined);
 
   // A tool that answers with content blocks carries its prose in
   // `content[0].text`. That text is allowed to be empty — a `hub wait` job

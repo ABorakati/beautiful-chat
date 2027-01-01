@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Platform, View } from "react-native";
 import { useAgent, usePaseo, useRpc } from "@getpaseo/plugin/client";
 import { useRevealedText } from "@getpaseo/plugin/client/react-native";
@@ -36,14 +36,14 @@ import {
 import { AssistantFooter } from "./components/turn-footer";
 import { SystemCard } from "./components/system-card";
 import { parseSystemEnvelope } from "./system-envelope";
-import { useIsTimelineTail } from "./timeline-tail";
+import { useIsTimelineTail, noteTimelineItem } from "./timeline-tail";
 import { buildToolCalloutData } from "./tool-call-data";
 import type { ToolCallPayload } from "./tool-call-data";
 import type { ToolCalloutData, ReasoningTraceData, NoticeCalloutData } from "../shared/contracts";
 import { revealPathRpc } from "../shared/file-rpc";
 import { useImageFile } from "./image-file";
 import { activityKind } from "./activity-kind";
-import { registerActivity } from "./activity-groups";
+import { createActivityStore, registerActivity, retainTimelineStyle } from "./activity-groups";
 
 export type LiveToolCallPayload = ToolCallPayload;
 
@@ -64,6 +64,14 @@ export interface LiveNoticePayload {
   fatal?: boolean;
 }
 
+function useTimelineSurface(enabled: boolean) {
+  const ref = useRef<View>(null);
+  useLayoutEffect(() => {
+    if (enabled && Platform.OS === "web") return retainTimelineStyle(ref.current);
+  }, [enabled]);
+  return ref;
+}
+
 export function LiveToolCallRenderer({
   agentId,
   item,
@@ -71,15 +79,7 @@ export function LiveToolCallRenderer({
   layout,
   timestamp,
 }: PluginTimelineItemProps<LiveToolCallPayload>) {
-  const revealPath = useRpc(revealPathRpc);
-  const toast = useOptionalToast();
-  const cwd = useAgent(agentId, (agent) => agent.cwd);
-  const workspaceId = useAgent(agentId, (agent) => agent.workspaceId);
   const preferences = useEnhancerPreferences();
-  const tokens = useThemeTokens(theme.colors, preferences);
-  useSelectionActions(tokens, preferences.selectionActions);
-  usePointerGlow(preferences.pointerGlow);
-  useFrostedGlass(preferences.frostedGlass);
   const data = item.data;
 
   const calloutData = useMemo(() => buildToolCalloutData(data), [data]);
@@ -104,13 +104,106 @@ export function LiveToolCallRenderer({
   const envelope = calloutData.tool === "system" ? parseSystemEnvelope(calloutData.text ?? "") : null;
   const group = Platform.OS === "web" && typeof document !== "undefined" && !envelope &&
     preferences.smartGrouping && !preferences.paseoToolFolding;
-  const activity = group ? activityKind(data, displayData) : null;
+  const activity = group ? activityKind(data, displayData, preferences.groupFailedCalls) : null;
+  const failed = data.status === "failed";
+  const [slot] = useState(createActivityStore);
+  const view = useSyncExternalStore(slot.subscribe, slot.read, slot.read);
+  const manual = useRef<boolean | null>(null);
   useLayoutEffect(() => {
-    if (activity && summary.current) return registerActivity(summary.current, agentId, activity);
-  }, [activity, agentId]);
+    if (activity && summary.current) return registerActivity(summary.current, agentId, activity, failed, slot.update);
+  }, [activity, agentId, failed, slot]);
+
+  const at = timestamp.getTime();
+  const itemKey = `tool:${data.callId ?? calloutData.title}:${at}`;
+  useEffect(() => {
+    if (!envelope && !calloutData.telemetry) noteTimelineItem(agentId, itemKey, at);
+  }, [agentId, itemKey, at, envelope, calloutData.telemetry]);
+
+  const mode = activity ? view.mode : "single";
+  const showHeader = mode === "open" || mode === "summary";
+  const showCard = mode !== "summary" && mode !== "member";
+  // Folded members keep only a mount point. Loading images, highlighting code
+  // and subscribing to workspace changes belong to the visible detail tree.
+  const card = showCard ? (
+    <ToolDetails agentId={agentId} theme={theme} calloutData={displayData}
+      envelope={envelope} at={at} manual={manual} />
+  ) : null;
+  if (envelope || calloutData.telemetry) return card;
+  const feeds = mode === "member" ? null : (
+    <ToolFeeds agentId={agentId} itemKey={itemKey} theme={theme} at={at} />
+  );
+  if (!activity) return <>{card}{feeds}</>;
+  return (
+    <View {...hostFontEscape}>
+      <button
+        type="button"
+        data-bc-activity=""
+        hidden
+        ref={summary}
+        title={view.failure ? `${view.label} · ${view.failure}` : view.label}
+        style={{
+          // Newer Paseo clients supply the UI size separately from the content size.
+          fontSize: (theme as PluginTheme & { fontSize?: { base?: number } }).fontSize?.base ?? 14,
+          "--bc-muted": theme.colors.foregroundMuted,
+          "--bc-foreground": theme.colors.foreground,
+          "--bc-surface": theme.colors.surface0,
+        } as React.CSSProperties}
+      >
+        {showHeader && (
+          <>
+            <span data-bc-icon="" aria-hidden="true">
+              <svg viewBox="0 0 24 24" stroke="currentColor" fill="none"
+                strokeWidth={layout.compact ? 1.75 : 1.5} strokeLinecap="round" strokeLinejoin="round">
+                <path data-bc-lines="" d="M7 4h8 M7 9h12 M7 14h7 M3 4v13q0 2 2 2h16m-3-3 3 3-3 3" />
+                <path data-bc-right="" d="m9 6 6 6-6 6" />
+                <path data-bc-down="" d="m6 9 6 6 6-6" />
+              </svg>
+            </span>
+            <span data-bc-label="">{view.label}</span>
+            <span data-bc-failed="" style={{ color: theme.colors.statusDanger }}>{view.failure}</span>
+          </>
+        )}
+      </button>
+      {showCard && <div data-bc-card="" style={{ borderLeftColor: theme.colors.border }}>{card}</div>}
+      {feeds}
+    </View>
+  );
+}
+
+function ToolFeeds({ agentId, itemKey, theme, at }: {
+  agentId: string; itemKey: string; theme: PluginTheme; at: number;
+}) {
+  const tokens = useThemeTokens(theme.colors, useEnhancerPreferences());
+  return (
+    <>
+      <ChecklistFeed agentId={agentId} />
+      <ReasoningFeed agentId={agentId} />
+      <TimelineTailHub agentId={agentId} tokens={tokens} itemKey={itemKey} at={at} kind="tool" />
+    </>
+  );
+}
+
+function ToolDetails({ agentId, theme, calloutData, envelope, at, manual }: {
+  agentId: string;
+  theme: PluginTheme;
+  calloutData: ToolCalloutData;
+  envelope: ReturnType<typeof parseSystemEnvelope>;
+  at: number;
+  manual: React.MutableRefObject<boolean | null>;
+}) {
+  const revealPath = useRpc(revealPathRpc);
+  const toast = useOptionalToast();
+  const cwd = useAgent(agentId, (agent) => agent.cwd);
+  const workspaceId = useAgent(agentId, (agent) => agent.workspaceId);
+  const preferences = useEnhancerPreferences();
+  const tokens = useThemeTokens(theme.colors, preferences);
+  const surface = useTimelineSurface(preferences.smartGrouping && !preferences.paseoToolFolding);
+  useSelectionActions(tokens, preferences.selectionActions);
+  usePointerGlow(preferences.pointerGlow);
+  useFrostedGlass(preferences.frostedGlass);
   // Advisor notes open: a collapsed one says only "Advisor · 1 note".
   const isExpanded =
-    displayData.tool === "advisor" || toolCardStartsExpanded(displayData, preferences);
+    calloutData.tool === "advisor" || toolCardStartsExpanded(calloutData, preferences);
 
   // Prefer Paseo's in-app file viewer (`paseo/file` on Paseo >=0.19) so remote,
   // mobile, and headless-daemon clients view files locally. Fall back to the
@@ -163,38 +256,16 @@ export function LiveToolCallRenderer({
     );
   }
 
-  const card = (
-    <ToolCallout
-      data={displayData}
-      tokens={tokens}
-      defaultExpanded={isExpanded}
-      onRevealPath={handleRevealPath}
-      imageFile={imageFile}
-      startedAt={timestamp.getTime()}
-    />
-  );
   return (
-    <View {...surfaceProps(hostFontEscape, pathContextProps(agentId, cwd, workspaceId) ?? {})}>
-      {group ? (
-        <>
-          <button
-            type="button"
-            data-bc-activity=""
-            hidden
-            ref={summary}
-            style={{ color: tokens.foregroundMuted, fontFamily: tokens.fontUi, fontSize: tokens.fs(13) }}
-          />
-          <div data-bc-card="">{card}</div>
-        </>
-      ) : card}
-      <ChecklistFeed agentId={agentId} />
-      <ReasoningFeed agentId={agentId} />
-      <TimelineTailHub
-        agentId={agentId}
+    <View ref={surface} {...surfaceProps(hostFontEscape, pathContextProps(agentId, cwd, workspaceId) ?? {})}>
+      <ToolCallout
+        data={calloutData}
         tokens={tokens}
-        itemKey={`tool:${data.callId ?? calloutData.title}:${timestamp.getTime()}`}
-        at={timestamp.getTime()}
-        kind="tool"
+        defaultExpanded={manual.current ?? isExpanded}
+        onExpansionChange={(open) => { manual.current = open; }}
+        onRevealPath={handleRevealPath}
+        imageFile={imageFile}
+        startedAt={at}
       />
     </View>
   );
@@ -334,6 +405,7 @@ export function LiveAssistantRenderer({
   timestamp,
 }: PluginTimelineItemProps<LiveAssistantPayload>) {
   const preferences = useEnhancerPreferences();
+  const surface = useTimelineSurface(preferences.smartGrouping && !preferences.paseoToolFolding);
   const tokens = useThemeTokens(theme.colors, preferences);
   useSelectionActions(tokens, preferences.selectionActions);
   usePointerGlow(preferences.pointerGlow);
@@ -377,7 +449,7 @@ export function LiveAssistantRenderer({
   const envelope = useMemo(() => parseSystemEnvelope(item.data.text), [item.data.text]);
 
   return (
-    <View {...surfaceProps(hostFontEscape, pathContextProps(agentId, cwd, workspaceId) ?? {})}>
+    <View ref={surface} {...surfaceProps(hostFontEscape, pathContextProps(agentId, cwd, workspaceId) ?? {})}>
       {envelope ? (
         <SystemCard envelope={envelope} tokens={tokens} />
       ) : (

@@ -17,9 +17,24 @@ try {
   ], { cwd: resolve(__dirname, "..") });
   const page = join(dir, "index.html");
   writeFileSync(page, `<!doctype html><html lang="en"><title>Test did not finish</title>
-    <body style="background:#191b1b;color:white;font:14px system-ui"><div id="root"></div>
+    <style>
+      :root { --paseo-ui-font: system-ui; --colors-surface-hover: #222524; }
+      body { margin:0; background:#181b1a; color:#fafafa; font:14px system-ui }
+      body:has(#preview:target) aside {display:none}
+      body:has(#preview:target) {padding-top:12px}
+      body:has(#preview:target) [data-testid=agent-chat-scroll]+[data-testid=agent-chat-scroll] {margin-top:22px}
+    </style>
+    <body><div id="preview"></div><div id="root"></div>
     <script>window.onerror = message => { document.title = String(message) }</script>
     <script src="test.js"></script></body></html>`);
+  if (process.argv.includes("--preview")) {
+    execFileSync(process.env.CHROME_BIN || "google-chrome", [
+      "--headless", "--no-first-run", "--disable-background-networking", "--hide-scrollbars",
+      "--user-data-dir=" + join(dir, "preview"), "--window-size=800,370",
+      "--virtual-time-budget=3000", "--screenshot=" + resolve(__dirname, "../docs/images/smart-grouping.png"),
+      pathToFileURL(page).href + "#preview",
+    ], { timeout: 30000 });
+  }
   for (const width of [960, 375]) {
     const dom = execFileSync(process.env.CHROME_BIN || "google-chrome", [
       "--headless", "--no-first-run", "--disable-background-networking", "--disable-dev-shm-usage",

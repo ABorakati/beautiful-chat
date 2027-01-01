@@ -877,9 +877,18 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
               )}
               tokens={tokens}
             />
+            {preferences.smartGrouping && !preferences.paseoToolFolding && (
+              <ToggleRow
+                title="Include failed calls"
+                description="Count failed calls in red. Expand the summary to inspect errors. Questions and permission requests stay visible."
+                value={preferences.groupFailedCalls}
+                onChange={(groupFailedCalls) => updateEnhancerPreferences({ groupFailedCalls })}
+                tokens={tokens}
+              />
+            )}
             <MultiChoiceRow<CollapsibleToolGroup>
               title="Collapse when finished"
-              description="Fold the selected tool groups after completion. Failed calls and agent questions stay open, and each header still opens or closes its card."
+              description="Fold selected cards after completion. Errors and agent questions open when their cards are shown. Use each header to open or close its card."
               values={preferences.collapseTools}
               options={TOOL_GROUP_OPTIONS}
               onChange={(values) => updateEnhancerPreferences({ collapseTools: COLLAPSIBLE_TOOL_GROUPS.filter((group) => values.includes(group)) })}

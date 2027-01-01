@@ -19,9 +19,9 @@ function load(filename) {
 const { activityKind } = load(resolve(__dirname, "../client/activity-kind.ts"));
 const { buildToolCallPayload, buildToolCalloutData } = load(resolve(__dirname, "../client/tool-call-data.ts"));
 
-function kind(name, detail, extra = {}, phase = "complete") {
+function kind(name, detail, extra = {}, phase = "complete", allowFailed) {
   const data = buildToolCallPayload({ name, detail, status: "completed", ...extra }, phase);
-  return activityKind(data, buildToolCalloutData(data));
+  return activityKind(data, buildToolCalloutData(data), allowFailed);
 }
 
 const note = { type: "plain_text", text: "Completed the review." };
@@ -87,4 +87,57 @@ test("questions, plans, permissions and warnings interrupt a group", () => {
   assert.equal(kind("opaque", { ...note, label: "Warning: check the log" }), null);
   assert.equal(kind("opaque", { ...note, text: "Proceed?" }), null);
   assert.equal(kind("opaque", note, { metadata: { level: "warning" } }), null);
+});
+
+test("only explicit failures opt into grouping and retain their activity kind", () => {
+  const extra = {
+    status: "failed",
+    error: { message: "Background task failed with exit code 7" },
+    metadata: { source: "claude_task_notification", status: "failed" },
+  };
+  const detail = { ...command, text: "Error: exit code 7" };
+  assert.equal(kind("task_notification", detail, extra), null);
+  assert.equal(kind("task_notification", detail, extra, "complete", true), "background");
+  for (const [name, payload, expected] of [
+    ["Bash", { type: "shell", command: "exit 7", exitCode: 7 }, "command"],
+    ["Read", { filePath: "missing.txt" }, "read"],
+    ["Edit", { output: { success: false } }, "edit"],
+    ["opaque", { ...note, text: "失败" }, "note"],
+    ["mcp__test__run", { result: { isError: true } }, "tool"],
+    ["send_agent_prompt", {}, "message"],
+  ]) {
+    assert.equal(kind(name, payload, { status: "failed", error: extra.error }, "complete", true), expected, name);
+  }
+});
+
+test("failure grouping leaves requests, live work and agent errors visible", () => {
+  const failed = { status: "failed" };
+  for (const name of [
+    "ask", "AskUserQuestion", "request_user_input", "ExitPlanMode", "plan_approval",
+    "agent_errored", "agent_needs_permission", "mcp__paseo__respond_to_permission",
+  ]) {
+    assert.equal(kind(name, note, failed, "complete", true), null, name);
+  }
+  for (const event of ["errored", "permission-required", "closed"]) {
+    assert.equal(kind("agent_message", note, { ...failed, agentMessage: { event } }, "complete", true), null);
+  }
+  for (const detail of [
+    { type: "plan" }, { ...note, text: "Proceed?" }, { ...note, label: "Approval required" },
+    { status: "running" }, { output: { status: "pending" } },
+  ]) {
+    assert.equal(kind("opaque", detail, failed, "complete", true), null);
+  }
+  assert.equal(kind("task_notification", command, failed, "streaming", true), null);
+  for (const status of ["running", "pending", "canceled", "executing", "unknown"]) {
+    assert.equal(kind("Bash", command, { status }, "complete", true), null, status);
+  }
+  const data = buildToolCallPayload({ name: "Bash", detail: command, ...failed }, "complete");
+  assert.equal(activityKind(data, { ...buildToolCalloutData(data), status: "completed" }, true), null);
+});
+
+test("opting in never counts a completed card with hidden failure indicators", () => {
+  assert.equal(kind("Bash", { exitCode: 7 }, {}, "complete", true), null);
+  assert.equal(kind("opaque", { ...note, text: "Error: exit code 7" }, {}, "complete", true), null);
+  assert.equal(kind("task_notification", command, { metadata: { status: "failed" } }, "complete", true), null);
+  assert.equal(kind("opaque", command, { error: "failure" }, "complete", true), null);
 });
