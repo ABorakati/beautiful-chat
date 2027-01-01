@@ -335,12 +335,12 @@ export function registerActivity(
   const row = button.closest(ROW);
   const parent = row?.parentElement;
   // Paseo already counts the source tool calls in its own turn summary.
-  // In an opened turn IndentRail sits between StreamItemWrapper and the
-  // display:contents plugin surface. Only group positively identified flat
-  // rows. The summary above a virtualized row may not itself be mounted.
-  const surface = button.parentElement?.parentElement;
-  if (!row || !parent?.closest(CHAT) ||
-      surface?.style.display !== "contents" || surface.parentElement !== row.firstElementChild) {
+  // PluginTimelineItemBody and withUnistyles both add transparent wrappers.
+  // Walk through them without forcing layout. A native IndentRail is a real
+  // box, so it stops the walk even when its summary has scrolled off screen.
+  let container = button.parentElement?.parentElement;
+  while (container?.style.display === "contents") container = container.parentElement;
+  if (!row || !parent?.closest(CHAT) || !container || container !== row.firstElementChild) {
     render(single);
     return;
   }

@@ -13,7 +13,10 @@ const colors = {
   statusSuccess: "#4cb782", statusWarning: "#d9a53f", statusDanger: "#f2555a",
 };
 
-type Row = ToolCallSourceItem & { id: string; agent?: string; index?: number; nested?: boolean; size?: number; noFooter?: boolean };
+type Row = ToolCallSourceItem & {
+  id: string; agent?: string; index?: number; nested?: boolean; size?: number;
+  noFooter?: boolean; extraWrappers?: number;
+};
 
 function note(id: string, name = "Bash", label = "npm run typecheck"): Row {
   return { id, name, status: "completed", detail: { type: "plain_text", label, text: "Completed" } };
@@ -21,7 +24,7 @@ function note(id: string, name = "Bash", label = "npm run typecheck"): Row {
 
 function Card({ row }: { row: Row }) {
   const theme = { colors, fontSize: { base: row.size ?? 14 } };
-  const surface = (
+  let surface = (
     <div style={{ display: "contents", wordBreak: "break-word" }}>
       <LiveToolCallRenderer
         agentId={row.agent ?? "pm"}
@@ -34,6 +37,11 @@ function Card({ row }: { row: Row }) {
       />
     </div>
   );
+  // Paseo's text wrapper sits inside withUnistyles' own display:contents
+  // container on web. Keep both layers in the default fixture.
+  for (let i = 0; i < (row.extraWrappers ?? 1); i++) {
+    surface = <div style={{ display: "contents" }}>{surface}</div>;
+  }
   return row.nested
     ? <div style={{ marginLeft: 1, borderLeft: "1px solid #232625", paddingLeft: 19 }}>{surface}</div>
     : surface;
@@ -124,6 +132,16 @@ async function test() {
   }
   await show([a]);
   check(!visible("button[data-bc-activity]").length && visible("footer").length === 1, "singleton");
+  for (const extraWrappers of [1, 0, 2]) {
+    // Standalone notification and incoming agent message between native turns.
+    const run = [failed, c, b].map(row => ({ ...row, extraWrappers }));
+    await show(run);
+    check(summary().title.endsWith("1 failed") && visible("footer").length === 1,
+      "flat notifications and messages fold through transparent wrappers");
+    await show(run.map(row => ({ ...row, nested: true })));
+    check(!visible("button[data-bc-activity]").length && visible("[data-bc-card]").length === 3,
+      "a native indent still prevents nested summaries");
+  }
   await show([a, b, c]);
   check(summary().textContent === "Ran 1 command, received 1 task update, and handled 1 agent message", "mixed counts");
   check(visible("footer").length === 1 && visible("[data-bc-card]").length === 0, "one footer");
