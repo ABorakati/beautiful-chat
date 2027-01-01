@@ -870,7 +870,7 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
             <ToggleRow
               title="Smart grouping"
               chip="Desktop & web"
-              description="Combine consecutive finished tools and notes across turns. Expand the summary to see the original cards. Enabling this turns off Paseo tool folding."
+              description="Keep one summary per folded Paseo turn. Group adjacent tools and notes elsewhere. Enabling this turns off Let Paseo fold tool calls."
               value={preferences.smartGrouping && !preferences.paseoToolFolding}
               onChange={(smartGrouping) => updateEnhancerPreferences(
                 smartGrouping ? { smartGrouping, paseoToolFolding: false } : { smartGrouping },
@@ -880,15 +880,22 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
             {preferences.smartGrouping && !preferences.paseoToolFolding && (
               <ToggleRow
                 title="Include failed calls"
-                description="Count failed calls in red. Expand the summary to inspect errors. Questions and permission requests stay visible."
+                description="Include failed calls in group summaries with a red count. Questions and permission requests stay visible."
                 value={preferences.groupFailedCalls}
                 onChange={(groupFailedCalls) => updateEnhancerPreferences({ groupFailedCalls })}
                 tokens={tokens}
               />
             )}
+            <ToggleRow
+              title="Collapse failed details"
+              description="Keep the red “failed” label visible and hide the error details until you select the header. Applies to grouped and individual cards."
+              value={preferences.collapseFailedDetails}
+              onChange={(collapseFailedDetails) => updateEnhancerPreferences({ collapseFailedDetails })}
+              tokens={tokens}
+            />
             <MultiChoiceRow<CollapsibleToolGroup>
               title="Collapse when finished"
-              description="Fold selected cards after completion. Errors and agent questions open when their cards are shown. Use each header to open or close its card."
+              description="Fold selected cards after successful completion. Agent questions stay open. Use each header to open or close its card."
               values={preferences.collapseTools}
               options={TOOL_GROUP_OPTIONS}
               onChange={(values) => updateEnhancerPreferences({ collapseTools: COLLAPSIBLE_TOOL_GROUPS.filter((group) => values.includes(group)) })}

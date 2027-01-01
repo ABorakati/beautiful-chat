@@ -141,6 +141,8 @@ export interface EnhancerPreferences {
   smartGrouping: boolean;
   /** Show terminal failures in summaries with a visible failure count. */
   groupFailedCalls: boolean;
+  /** Start individual failed cards collapsed, even outside a summary. */
+  collapseFailedDetails: boolean;
   /** Show reasoning while Paseo folds tool calls. */
   overviewReasoning: boolean;
   /** Tool card groups that fold shut once their call finishes. */
@@ -197,6 +199,7 @@ export const DEFAULT_PREFERENCES: Readonly<EnhancerPreferences> = {
   paseoToolFolding: false,
   smartGrouping: false,
   groupFailedCalls: false,
+  collapseFailedDetails: false,
   overviewReasoning: true,
   collapseTools: [...COLLAPSIBLE_TOOL_GROUPS],
   collapseLineLimit: 0,

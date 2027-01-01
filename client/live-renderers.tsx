@@ -125,7 +125,7 @@ export function LiveToolCallRenderer({
   // Folded members keep only a mount point. Loading images, highlighting code
   // and subscribing to workspace changes belong to the visible detail tree.
   const card = showCard ? (
-    <ToolDetails agentId={agentId} theme={theme} calloutData={displayData}
+    <ToolDetails agentId={agentId} theme={theme} calloutData={displayData} data={data}
       envelope={envelope} at={at} manual={manual} />
   ) : null;
   if (envelope || calloutData.telemetry) return card;
@@ -183,10 +183,11 @@ function ToolFeeds({ agentId, itemKey, theme, at }: {
   );
 }
 
-function ToolDetails({ agentId, theme, calloutData, envelope, at, manual }: {
+function ToolDetails({ agentId, theme, calloutData, data, envelope, at, manual }: {
   agentId: string;
   theme: PluginTheme;
   calloutData: ToolCalloutData;
+  data: LiveToolCallPayload;
   envelope: ReturnType<typeof parseSystemEnvelope>;
   at: number;
   manual: React.MutableRefObject<boolean | null>;
@@ -203,7 +204,7 @@ function ToolDetails({ agentId, theme, calloutData, envelope, at, manual }: {
   useFrostedGlass(preferences.frostedGlass);
   // Advisor notes open: a collapsed one says only "Advisor · 1 note".
   const isExpanded =
-    calloutData.tool === "advisor" || toolCardStartsExpanded(calloutData, preferences);
+    calloutData.tool === "advisor" || toolCardStartsExpanded(calloutData, preferences, data);
 
   // Prefer Paseo's in-app file viewer (`paseo/file` on Paseo >=0.19) so remote,
   // mobile, and headless-daemon clients view files locally. Fall back to the

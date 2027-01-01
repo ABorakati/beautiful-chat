@@ -1,7 +1,7 @@
 import type { ToolCalloutData } from "../shared/contracts";
 import type { ToolCallPayload } from "./tool-call-data";
 
-export type ActivityKind = "command" | "read" | "edit" | "message" | "background" | "note" | "tool";
+export type ActivityKind = "command" | "read" | "edit" | "message" | "sent" | "background" | "note" | "tool";
 
 // AskUserQuestion, request_user_input and mcp__paseo__respond_to_permission can
 // all arrive as plain text or generic calls, even when the host says "completed".
@@ -52,7 +52,8 @@ export function activityKind(data: ToolCallPayload, card: ToolCalloutData, allow
     if (data.agentEvent === "finished") return "background";
     return null;
   }
-  if (/(?:^|_)(?:agent_message|send_agent_prompt|send_message)$/.test(name)) return "message";
+  if (/(?:^|_)send_agent_(?:prompt|message)$/.test(name)) return failed ? "message" : "sent";
+  if (/(?:^|_)(?:agent_message|send_message)$/.test(name)) return "message";
   if (name === "agent_finished" || name === "task_notification" || data.metadata?.source === "claude_task_notification") {
     return "background";
   }

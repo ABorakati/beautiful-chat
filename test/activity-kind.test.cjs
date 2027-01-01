@@ -39,9 +39,9 @@ test("plain notes, shell labels and background task notifications have distinct 
 
 test("incoming and sent agent messages count as messages even when quoting commands", () => {
   assert.equal(kind("agent_message", command), "message");
-  assert.equal(kind("send_agent_prompt", {}), "message");
-  assert.equal(kind("mcp__paseo__send_agent_prompt", {}), "message");
-  assert.equal(kind("send_agent_message", note), "message");
+  assert.equal(kind("send_agent_prompt", {}), "sent");
+  assert.equal(kind("mcp__paseo__send_agent_prompt", {}), "sent");
+  assert.equal(kind("send_agent_message", note), "sent");
   const send = (outcome) => kind("hub", {
     input: { op: "send", to: "peer", message: "ok" },
     output: { details: { receipts: [{ to: "peer", outcome }] } },

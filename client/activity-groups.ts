@@ -10,6 +10,7 @@ const labels: Record<ActivityKind, [string, string, string]> = {
   background: ["received # task update", "received # task updates", "收到了 # 条任务通知"],
   message: ["handled # agent message", "handled # agent messages", "处理了 # 条智能体消息"],
   note: ["recorded # note", "recorded # notes", "记录了 # 条备注"],
+  sent: ["sent message", "sent message ×#", "发送了 # 条消息"],
 };
 
 let list: Intl.ListFormat | undefined;
@@ -73,8 +74,9 @@ button[data-bc-activity="summary"]:is(:hover, :focus-visible) [data-bc-right],
 button[data-bc-activity="open"] [data-bc-down] { display: inline }
 [data-bc-label] { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 [data-bc-failed]:not(:empty) { flex: none; margin-left: 8px; white-space: nowrap }
+[data-bc-card] { display: flex; flex-direction: column }
 button:is([data-bc-activity="open"], [data-bc-activity="detail"]) + [data-bc-card] {
-  display: flex; flex-direction: column; margin-left: 1px; border-left-style: solid;
+  margin-left: 1px; border-left-style: solid;
   border-left-width: 1px; padding-left: 19px;
 }
 [data-bc-timeline] ${FOOTER} {
@@ -180,15 +182,10 @@ function setView(entry: Activity, view: ActivityView) {
   entry.render(view);
 }
 
-function nested(entry: Activity) {
-  const surface = entry.button.parentElement?.parentElement;
-  return surface?.style.display === "contents" && surface.parentElement !== entry.row.firstElementChild;
-}
-
 // Virtualized history can also mount isolated scroll anchors and search hits.
-// Keep those gaps, the live/history seam and native turn indents as boundaries.
+// Keep those gaps and the live/history seam as boundaries.
 function adjacent(left: Activity, right: Activity) {
-  if (left.agentId !== right.agentId || nested(left) !== nested(right)) return false;
+  if (left.agentId !== right.agentId) return false;
   const a = left.row.getAttribute("data-index");
   const b = right.row.getAttribute("data-index");
   return a === null ? b === null : b !== null && Number(b) === Number(a) + 1;
@@ -337,7 +334,13 @@ export function registerActivity(
 ) {
   const row = button.closest(ROW);
   const parent = row?.parentElement;
-  if (!row || !parent?.closest(CHAT)) {
+  // Paseo already counts the source tool calls in its own turn summary.
+  // In an opened turn IndentRail sits between StreamItemWrapper and the
+  // display:contents plugin surface. Only group positively identified flat
+  // rows. The summary above a virtualized row may not itself be mounted.
+  const surface = button.parentElement?.parentElement;
+  if (!row || !parent?.closest(CHAT) ||
+      surface?.style.display !== "contents" || surface.parentElement !== row.firstElementChild) {
     render(single);
     return;
   }

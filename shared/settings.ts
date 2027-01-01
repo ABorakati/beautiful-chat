@@ -52,6 +52,7 @@ export const preferenceOverridesSchema = z.object({
   paseoToolFolding: boolean,
   smartGrouping: boolean,
   groupFailedCalls: boolean,
+  collapseFailedDetails: boolean,
   overviewReasoning: boolean,
   collapseTools: optional(
     z.array(z.enum(["shell", "write", "edit", "read", "other"])).transform((groups) => [...new Set(groups)]),

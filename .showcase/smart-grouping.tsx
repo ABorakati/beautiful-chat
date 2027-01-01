@@ -97,7 +97,9 @@ function summary() {
 
 async function test() {
   localStorage.setItem("@paseo:app-settings", JSON.stringify({ language: "en" }));
-  let values = { preferences: { smartGrouping: true, groupFailedCalls: true, paseoToolFolding: false }, legacyMigrated: true };
+  let values = { preferences: {
+    smartGrouping: true, groupFailedCalls: true, collapseFailedDetails: true, paseoToolFolding: false,
+  }, legacyMigrated: true };
   await initializeEnhancerPreferences((async (_contract: unknown, input: { values?: typeof values }) => {
     if (input.values) values = input.values;
     return { status: input.values ? "saved" : "ready", values, revision: "1" };
@@ -182,9 +184,45 @@ async function test() {
   check(!visible("[data-bc-card]").length && summary().title.endsWith("1 failed"), "lone failure");
   summary().click();
   await tick();
-  check(visible("[data-bc-card]")[0]!.innerText.includes("build exited"), "original diagnostics");
+  const failedCard = visible("[data-bc-card]")[0]!;
+  check(failedCard.innerText.includes("failed") && !failedCard.innerText.includes("build exited"),
+    "failed status stays visible without expanding the diagnostic");
+  await updateEnhancerPreferences({ collapseFailedDetails: false });
+  await tick();
+  check(failedCard.innerText.includes("build exited"), "original diagnostics");
+  await updateEnhancerPreferences({ collapseFailedDetails: true });
+  await tick();
+  check(!failedCard.innerText.includes("build exited"), "collapse a failed card independently");
   await show([a, { ...b, nested: true }]);
   check(visible("footer").length === 2, "native indent boundary");
+  // The header of a long native turn can be outside the virtual window.
+  // All twelve calls still belong to Paseo, including the failed one.
+  const nativeRows = Array.from({ length: 12 }, (_, index) => ({
+    ...(index === 7 ? failed : note(String(index), index < 6 ? "Bash" : index < 9 ? "Search" : "send_agent_prompt")),
+    index, nested: true, noFooter: true,
+  }));
+  await show(nativeRows);
+  check(visible("[data-bc-card]").length === 12 && !visible("button[data-bc-activity]").length,
+    "Paseo's expanded turn owns the entire run");
+  check(!document.querySelector("[data-bc-member],[data-bc-expanded]"), "no second rail");
+  check(visible("[data-bc-card]")[7]!.innerText.includes("failed"), "native row keeps its failure label");
+  const firstNative = visible("[data-bc-card]")[0]!.getBoundingClientRect();
+  check(firstNative.left === contentLeft + 21, "single native indentation");
+  await show([a, b, ...nativeRows, c, note("d")]);
+  check(visible("button[data-bc-activity]").length === 2 && visible("[data-bc-card]").length === 12,
+    "group only the work outside the native turn");
+  await show(nativeRows.map(row => ({ ...row, nested: false })));
+  check(summary().title.endsWith("1 failed"), "same rows outside the turn recover smart grouping");
+  await show(nativeRows);
+  check(visible("[data-bc-card]").length === 12, "restore native rows after reparenting");
+  // Outside a native turn the same kinds of work use the host's sentence format.
+  const flat = nativeRows.map(({ id, index }) => ({
+    id, status: "completed", name: index < 6 ? "Bash" : index < 9 ? "custom" : "send_agent_prompt",
+    detail: { type: "unknown" },
+  }));
+  await show(flat);
+  check(summary().textContent === "Ran 6 commands, used 3 other tools, and sent message ×3",
+    "standalone groups follow Paseo's summary format");
   await updateEnhancerPreferences({ groupFailedCalls: false });
   await tick();
   for (const barrier of [note("x", "reply"), note("x", "agent_needs_permission"),
