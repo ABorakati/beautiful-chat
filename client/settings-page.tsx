@@ -878,13 +878,22 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
               tokens={tokens}
             />
             {preferences.smartGrouping && !preferences.paseoToolFolding && (
-              <ToggleRow
-                title="Include failed calls"
-                description="Include failed calls in group summaries with a red count. Questions and permission requests stay visible."
-                value={preferences.groupFailedCalls}
-                onChange={(groupFailedCalls) => updateEnhancerPreferences({ groupFailedCalls })}
-                tokens={tokens}
-              />
+              <>
+                <ToggleRow
+                  title="Include reasoning summaries"
+                  description="Group completed reasoning cards with adjacent tools and notes. Streaming summaries stay separate."
+                  value={preferences.groupReasoning}
+                  onChange={(groupReasoning) => updateEnhancerPreferences({ groupReasoning })}
+                  tokens={tokens}
+                />
+                <ToggleRow
+                  title="Include failed calls"
+                  description="Include failed calls in group summaries with a red count. Questions and permission requests stay visible."
+                  value={preferences.groupFailedCalls}
+                  onChange={(groupFailedCalls) => updateEnhancerPreferences({ groupFailedCalls })}
+                  tokens={tokens}
+                />
+              </>
             )}
             <ToggleRow
               title="Collapse failed details"
@@ -937,7 +946,7 @@ export function BeautifulChatSettingsPage({ theme }: PluginSurfaceProps) {
             )}
             <ToggleRow
               title="Fold reasoning summaries"
-              description="Start reasoning summaries collapsed, including while streaming, unless Paseo's Auto-expand reasoning is enabled. Disable this setting to keep every summary open."
+              description="Start the text inside each reasoning card collapsed, even while streaming. Paseo's Always expand reasoning setting overrides this choice."
               value={preferences.collapseReasoning}
               onChange={(collapseReasoning) => updateEnhancerPreferences({ collapseReasoning })}
               tokens={tokens}

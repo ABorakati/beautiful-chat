@@ -3,7 +3,7 @@ import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { embedFonts } from "../client/components/embed-fonts";
-import { LiveToolCallRenderer } from "../client/live-renderers";
+import { LiveReasoningRenderer, LiveToolCallRenderer } from "../client/live-renderers";
 import { buildToolCallPayload, type ToolCallSourceItem } from "../client/tool-call-data";
 import { initializeEnhancerPreferences, updateEnhancerPreferences } from "../client/preferences";
 
@@ -15,7 +15,7 @@ const colors = {
 
 type Row = ToolCallSourceItem & {
   id: string; agent?: string; index?: number; nested?: boolean; size?: number;
-  noFooter?: boolean; extraWrappers?: number;
+  noFooter?: boolean; extraWrappers?: number; reasoning?: "complete" | "streaming";
 };
 
 function note(id: string, name = "Bash", label = "npm run typecheck"): Row {
@@ -24,17 +24,19 @@ function note(id: string, name = "Bash", label = "npm run typecheck"): Row {
 
 function Card({ row }: { row: Row }) {
   const theme = { colors, fontSize: { base: row.size ?? 14 } };
+  const props = {
+    agentId: row.agent ?? "pm", timestamp: new Date(1700000000000), theme,
+    host: { id: "local", label: "Local" }, layout: { compact: innerWidth < 500, platform: "web" as const },
+  };
   let surface = (
     <div style={{ display: "contents", wordBreak: "break-word" }}>
-      <LiveToolCallRenderer
-        agentId={row.agent ?? "pm"}
-        item={{ type: "plugin", kind: "omp-tool-call", version: 1,
-          data: buildToolCallPayload({ callId: row.id, ...row }, "complete") }}
-        timestamp={new Date(1700000000000)}
-        theme={theme}
-        host={{ id: "local", label: "Local" }}
-        layout={{ compact: innerWidth < 500, platform: "web" }}
-      />
+      {row.reasoning ? (
+        <LiveReasoningRenderer {...props} item={{ type: "plugin", kind: "omp-reasoning", version: 1,
+          data: { text: "Reviewing the test results.", phase: row.reasoning } }} />
+      ) : (
+        <LiveToolCallRenderer {...props} item={{ type: "plugin", kind: "omp-tool-call", version: 1,
+          data: buildToolCallPayload({ callId: row.id, ...row }, "complete") }} />
+      )}
     </div>
   );
   // Paseo's text wrapper sits inside withUnistyles' own display:contents
@@ -104,10 +106,94 @@ function summary() {
   return buttons[0]!;
 }
 
+async function checkScrollPosition() {
+  const group: Row[] = Array.from({ length: 12 }, (_, i) => ({
+    ...note("scroll-" + i), reasoning: i % 3 === 0 ? "complete" : undefined,
+  }));
+  await show(group);
+  const chat = document.querySelector<HTMLElement>('[data-testid="agent-chat-scroll"]')!;
+  const rows = chat.firstElementChild as HTMLElement;
+  chat.style.cssText += ";height:260px;overflow:auto;overflow-anchor:none";
+  rows.style.paddingBlock = "850px";
+  const y = () => summary().getBoundingClientRect().top - chat.getBoundingClientRect().top;
+  const near = (actual: number, expected: number, reason: string) =>
+    check(Math.abs(actual - expected) <= 1, reason + " (" + actual + " vs " + expected + ")");
+  const settle = () => new Promise<void>(resolve => setTimeout(resolve, 65));
+  const button = summary();
+  for (const offset of [90, -4]) {
+    chat.scrollTop += y() - offset;
+    const start = chat.scrollTop;
+    button.focus({ preventScroll: true });
+    for (const action of ["expand", "collapse"]) {
+      const hostRow = summary().closest<HTMLElement>("[data-history-row-id]")!;
+      summary().click();
+      await tick();
+      // Paseo's reading anchor tracks the row ID it measured before the click.
+      if (hostRow.getClientRects().length) {
+        chat.scrollTop += hostRow.getBoundingClientRect().top - chat.getBoundingClientRect().top - offset;
+      }
+      await settle();
+      near(y(), offset, action + " moved the reading position");
+      near(chat.scrollTop, start, action + " moved the scroll offset");
+      check(summary() === button && document.activeElement === button, "same focused disclosure");
+    }
+  }
+
+  // A group on virtual rows must also keep the first host row on live append.
+  const indexed = group.map((row, index) => ({ ...row, index }));
+  await show(indexed);
+  check(summary() === button && summary().closest("[data-index]")?.getAttribute("data-index") === "0",
+    "virtual disclosure must stay on the leading row");
+  await show([...indexed, { ...note("appended"), index: indexed.length }]);
+  check(summary() === button, "keep the header when the tail changes");
+  await show(group);
+  // The host can follow output twice, after commit and after the next measurement.
+  // --dump-dom advances timers without necessarily delivering a compositor
+  // scroll event, so model both the offset change and the event it produces.
+  function followOutput() {
+    chat.scrollTop = chat.scrollHeight;
+    chat.dispatchEvent(new Event("scroll"));
+  }
+  rows.style.paddingBottom = "80px";
+  chat.style.overflowAnchor = "auto";
+  chat.dispatchEvent(new WheelEvent("wheel", { deltaY: 1000, bubbles: true }));
+  followOutput();
+  const bottom = chat.scrollTop;
+  const position = y();
+  button.click();
+  await tick();
+  followOutput();
+  await settle();
+  followOutput();
+  await settle();
+  near(y(), position, "late follow-output jump");
+  button.click();
+  await settle();
+  near(chat.scrollTop, bottom, "round trip at bottom");
+  button.click();
+  await tick();
+  chat.dispatchEvent(new WheelEvent("wheel", { deltaY: 50, bubbles: true }));
+  chat.scrollTop += 50;
+  const manual = chat.scrollTop;
+  chat.dispatchEvent(new Event("scroll"));
+  await settle();
+  near(chat.scrollTop, manual, "do not fight a wheel scroll");
+  button.click();
+  await tick();
+  button.click();
+  button.click();
+  await settle();
+  check(summary() === button && button.getAttribute("aria-expanded") === "false", "rapid round trip");
+  near(chat.scrollTop, bottom, "a canceled callback must not move the page");
+  chat.removeAttribute("style");
+  rows.removeAttribute("style");
+  chat.style.padding = "0 17px";
+}
+
 async function test() {
   localStorage.setItem("@paseo:app-settings", JSON.stringify({ language: "en" }));
   let values = { preferences: {
-    smartGrouping: true, groupFailedCalls: true, collapseFailedDetails: true, paseoToolFolding: false,
+    smartGrouping: true, groupReasoning: true, groupFailedCalls: true, collapseFailedDetails: true, paseoToolFolding: false,
   }, legacyMigrated: true };
   await initializeEnhancerPreferences((async (_contract: unknown, input: { values?: typeof values }) => {
     if (input.values) values = input.values;
@@ -117,6 +203,10 @@ async function test() {
   const a = note("a");
   const b = note("b", "agent_message", "Reviewer");
   const c = note("c", "task_notification", "Background command completed");
+  const first: Row = { ...note("first"), reasoning: "complete" };
+  const lastTrace: Row = { ...note("last"), reasoning: "complete" };
+  const shell: Row = { id: "middle", name: "shell", status: "completed",
+    detail: { type: "shell", command: "npm run check", exitCode: 0 } };
   const failed = {
     ...note("failed", "task_notification", "npm run build"), status: "failed",
     detail: { type: "plain_text", label: "npm run build", text: "Error: build exited with code 1" },
@@ -124,7 +214,7 @@ async function test() {
   };
   if (location.hash === "#preview") {
     embedFonts();
-    const preview = [a, { ...b, noFooter: true }, failed];
+    const preview = [{ ...first, noFooter: true }, shell, { ...lastTrace, noFooter: true }, failed];
     await show(preview, preview);
     visible("button[data-bc-activity]")[1]!.click();
     await tick();
@@ -133,6 +223,43 @@ async function test() {
   }
   await show([a]);
   check(!visible("button[data-bc-activity]").length && visible("footer").length === 1, "singleton");
+  await show([first, shell, { ...lastTrace, reasoning: "streaming" }]);
+  check(summary().textContent === "Ran 1 command and recorded 1 reasoning summary" &&
+    visible("footer").length === 1, "streaming reasoning remains separate");
+  const mixed = [first, shell, lastTrace];
+  await show(mixed);
+  check(summary().textContent === "Ran 1 command and recorded 2 reasoning summaries" &&
+    !document.querySelector("[data-bc-card]"), "one shell between two completed summaries");
+  summary().click();
+  await tick();
+  const mixedCards = visible("[data-bc-card]");
+  check(mixedCards.length === 3 && mixedCards[0]!.innerText.includes("Reasoning summary") &&
+    mixedCards[1]!.innerText.includes("npm run check") && mixedCards[2]!.innerText.includes("Reasoning summary"),
+    "mixed cards keep their reading order");
+  check(getComputedStyle(visible('[data-testid="bc-reasoning-summary"]')[0]!).marginTop === "4px",
+    "reasoning and tool cards share the compact spacing");
+  mixedCards[0]!.querySelector<HTMLElement>('[role="button"]')!.click();
+  await tick();
+  check(mixedCards[0]!.innerText.includes("Reviewing the test results"), "open a reasoning card");
+  summary().click();
+  await tick();
+  summary().click();
+  await tick();
+  check(visible("[data-bc-card]")[0]!.innerText.includes("Reviewing the test results"),
+    "preserve individual reasoning choices across group toggles");
+  summary().click();
+  await tick();
+  await show([first]);
+  check(summary().textContent === "Recorded 1 reasoning summary", "compact single reasoning row");
+  await show(mixed.map(row => ({ ...row, nested: true })));
+  check(!visible("button[data-bc-activity]").length && visible("[data-bc-card]").length === 3,
+    "reasoning inside an expanded native turn is never regrouped");
+  await updateEnhancerPreferences({ groupReasoning: false });
+  await show(mixed);
+  check(!visible("button[data-bc-activity]").length && visible("footer").length === 3,
+    "turning off reasoning grouping preserves the standalone cards");
+  await updateEnhancerPreferences({ groupReasoning: true });
+  await tick();
   // The duration above a group belongs to the previous reply. Only timing
   // slots inside the actual tool rows participate in the disclosure.
   const reply = note("prior", "reply");
@@ -317,6 +444,7 @@ async function test() {
   await updateEnhancerPreferences({ smartGrouping: true });
   await tick();
   check(summary().textContent === "运行了 1 个命令，收到了 1 条任务通知，并处理了 1 条智能体消息", "re-enable in Chinese");
+  await checkScrollPosition();
   root.unmount();
   check(!Array.from(document.querySelectorAll("style")).some(s => s.textContent.includes("data-bc-activity")), "cleanup");
   document.title = "PASS";

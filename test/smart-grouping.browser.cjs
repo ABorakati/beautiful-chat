@@ -30,7 +30,7 @@ try {
   if (process.argv.includes("--preview")) {
     execFileSync(process.env.CHROME_BIN || "google-chrome", [
       "--headless", "--no-first-run", "--disable-background-networking", "--hide-scrollbars",
-      "--user-data-dir=" + join(dir, "preview"), "--window-size=800,294",
+      "--user-data-dir=" + join(dir, "preview"), "--window-size=800,394",
       "--virtual-time-budget=3000", "--screenshot=" + resolve(__dirname, "../docs/images/smart-grouping.png"),
       pathToFileURL(page).href + "#preview",
     ], { timeout: 30000 });

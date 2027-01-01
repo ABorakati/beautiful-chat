@@ -139,6 +139,8 @@ export interface EnhancerPreferences {
   paseoToolFolding: boolean;
   /** Combine consecutive completed cards across turn footers on web and desktop. */
   smartGrouping: boolean;
+  /** Include finished reasoning cards in activity groups. Live summaries stay separate. */
+  groupReasoning: boolean;
   /** Show terminal failures in summaries with a visible failure count. */
   groupFailedCalls: boolean;
   /** Start individual failed cards collapsed, even outside a summary. */
@@ -198,6 +200,7 @@ export const DEFAULT_PREFERENCES: Readonly<EnhancerPreferences> = {
   markdownVariant: "document",
   paseoToolFolding: false,
   smartGrouping: false,
+  groupReasoning: false,
   groupFailedCalls: false,
   collapseFailedDetails: false,
   overviewReasoning: true,

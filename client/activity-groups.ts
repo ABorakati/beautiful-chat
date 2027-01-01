@@ -7,6 +7,7 @@ const labels: Record<ActivityKind, [string, string, string]> = {
   command: ["ran # command", "ran # commands", "运行了 # 个命令"],
   read: ["read # file", "read # files", "读取了 # 个文件"],
   tool: ["used # other tool", "used # other tools", "使用了 # 个其他工具"],
+  reasoning: ["recorded # reasoning summary", "recorded # reasoning summaries", "生成了 # 条推理摘要"],
   background: ["received # task update", "received # task updates", "收到了 # 条任务通知"],
   message: ["handled # agent message", "handled # agent messages", "处理了 # 条智能体消息"],
   note: ["recorded # note", "recorded # notes", "记录了 # 条备注"],
@@ -76,6 +77,7 @@ button[data-bc-activity="open"] [data-bc-down] { display: inline }
 [data-bc-label] { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 [data-bc-failed]:not(:empty) { flex: none; margin-left: 8px; white-space: nowrap }
 [data-bc-card] { display: flex; flex-direction: column }
+[data-bc-expanded] [data-testid="bc-reasoning-summary"] { margin-block: 4px !important }
 button:is([data-bc-activity="open"], [data-bc-activity="detail"]) + [data-bc-card] {
   margin-left: 1px; border-left-style: solid;
   border-left-width: 1px; padding-left: 19px;
@@ -100,7 +102,16 @@ ${GROUP_TIME} > div:hover {
 `;
 
 type Mode = "member" | "summary" | "single" | "open" | "detail";
-export interface ActivityView { mode: Mode; label?: string; failure?: string }
+interface ToolTime {
+  itemKey: string;
+  at: number;
+}
+export interface ActivityView {
+  mode: Mode;
+  label?: string;
+  failure?: string;
+  tail?: ToolTime;
+}
 const hiddenActivity: ActivityView = { mode: "member" };
 const single: ActivityView = { mode: "single" };
 
@@ -123,12 +134,14 @@ export function createActivityStore() {
   };
 }
 
-interface Activity {
-  row: Element;
-  button: HTMLButtonElement;
+interface ActivitySource extends ToolTime {
   agentId: string;
   kind: ActivityKind;
   failed: boolean;
+}
+interface Activity extends ActivitySource {
+  row: Element;
+  button: HTMLButtonElement;
   view?: ActivityView;
   render: (view: ActivityView) => void;
 }
@@ -148,7 +161,8 @@ function setView(entry: Activity, view: ActivityView) {
   if (row.hasAttribute("data-bc-member") !== (view.mode === "member")) {
     row.toggleAttribute("data-bc-member", view.mode === "member");
   }
-  if (old === view || (old?.mode === view.mode && old.label === view.label && old.failure === view.failure)) return;
+  if (old === view || (old?.mode === view.mode && old.label === view.label && old.failure === view.failure &&
+      old.tail?.itemKey === view.tail?.itemKey && old.tail?.at === view.tail?.at)) return;
   button.dataset.bcActivity = view.mode;
   button.hidden = !header;
   if (header) button.setAttribute("aria-expanded", String(view.mode === "open"));
@@ -163,6 +177,41 @@ function adjacent(left: Activity, right: Activity) {
   const a = left.row.getAttribute("data-index");
   const b = right.row.getAttribute("data-index");
   return a === null ? b === null : b !== null && Number(b) === Number(a) + 1;
+}
+
+// Paseo can remeasure virtual rows and follow new output *after* the React
+// commit. Hold the clicked line in this pane only while those passes settle.
+function holdDisclosure(chat: Element, rows: Element, button: HTMLButtonElement) {
+  const position = () => button.getBoundingClientRect().top - chat.getBoundingClientRect().top;
+  const before = position();
+  const controller = new AbortController();
+  const { signal } = controller;
+  const stop = () => controller.abort();
+  function restore() {
+    if (signal.aborted) return;
+    if (!button.isConnected || button.hidden || !chat.clientHeight) return stop();
+    const delta = position() - before;
+    if (Math.abs(delta) < 0.75) return;
+    const offset = chat.scrollTop;
+    const target = Math.max(0, Math.min(offset + delta, chat.scrollHeight - chat.clientHeight));
+    if (Math.abs(target - offset) >= 0.75) chat.scrollTop = target;
+  }
+  const observer = new ResizeObserver(restore);
+  observer.observe(rows);
+  const frame = requestAnimationFrame(restore);
+  const deadline = setTimeout(stop, 250);
+  signal.addEventListener("abort", () => {
+    observer.disconnect();
+    cancelAnimationFrame(frame);
+    clearTimeout(deadline);
+  }, { once: true });
+  // A scroll event alone may be caused by Paseo or browser anchoring. Give
+  // control back on the user's actual input, including scrollbar drags.
+  for (const event of ["wheel", "touchstart", "pointerdown", "keydown"]) {
+    chat.ownerDocument.addEventListener(event, stop, { capture: true, passive: true, signal });
+  }
+  chat.addEventListener("scroll", restore, { passive: true, signal });
+  return controller;
 }
 
 function createPane(parent: Element) {
@@ -204,22 +253,26 @@ function createPane(parent: Element) {
   }
 
   function paint(group: Activity[], open: boolean) {
-    const anchor = open ? group[0]! : group[group.length - 1]!;
+    // Paseo tracks the reader by host row ID. Keep the same button on the
+    // first row in both states, so the whole change happens below it.
+    const anchor = group[0]!;
     const header: ActivityView = { mode: open ? "open" : "summary", ...describe(group, chinese) };
+    if (!open) {
+      // The newest tool still owns any background job panel while folded.
+      const newest = group.reduce((latest, item) => item.at > latest.at ? item : latest);
+      header.tail = { itemKey: newest.itemKey, at: newest.at };
+    }
     for (const entry of group) {
       setView(entry, entry === anchor ? header : open ? { mode: "detail" } : hiddenActivity);
     }
-    return anchor.button;
   }
 
+  let hold: AbortController | undefined;
   function toggle(entry: Activity) {
-    const top = entry.button.getBoundingClientRect().top;
-    const next = paint(run(entry), entry.view?.mode !== "open");
-    next.focus({ preventScroll: true });
-    // Cards mount only on demand. Adjust the viewport after React commits them.
-    requestAnimationFrame(() => {
-      if (next.isConnected && !next.hidden) chat.scrollTop += next.getBoundingClientRect().top - top;
-    });
+    hold?.abort();
+    hold = holdDisclosure(chat, parent, entry.button);
+    entry.button.focus({ preventScroll: true });
+    paint(run(entry), entry.view?.mode !== "open");
   }
 
   const dirty = new Set<Element>();
@@ -235,7 +288,7 @@ function createPane(parent: Element) {
       }
       const group = run(entry);
       for (const member of group) dirty.delete(member.row);
-      if (group.length === 1 && !entry.failed) setView(entry, single);
+      if (group.length === 1 && !entry.failed && entry.kind !== "reasoning") setView(entry, single);
       else paint(group, group.some(e => e.view?.mode === "open" || e.view?.mode === "detail"));
     }
     dirty.clear();
@@ -278,15 +331,16 @@ function createPane(parent: Element) {
       const prev = lookup(row.previousElementSibling);
       const next = lookup(row.nextElementSibling);
       const follows = prev && adjacent(prev, entry);
-      if (next && adjacent(entry, next)) {
+      if (prev && follows) {
         row.setAttribute("data-bc-member", "");
-      } else if (row.hasAttribute("data-index") && (follows || entry.failed)) {
-        // Reserve the native 32px disclosure before the first measurement.
+        if (!prev.view && prev.row.hasAttribute("data-index") && !prev.row.hasAttribute("data-bc-member")) {
+          prev.row.setAttribute("data-bc-summary", "");
+          prev.button.hidden = false;
+        }
+      } else if (row.hasAttribute("data-index") &&
+          ((next && adjacent(entry, next)) || entry.failed || entry.kind === "reasoning")) {
         row.setAttribute("data-bc-summary", "");
         button.hidden = false;
-      }
-      if (prev && follows && (!prev.view || prev.view.mode === "member")) {
-        prev.row.setAttribute("data-bc-member", "");
       }
       schedule(row);
       return () => {
@@ -297,6 +351,7 @@ function createPane(parent: Element) {
         row.removeAttribute("data-bc-summary");
         rows.delete(row);
         if (rows.size) return schedule(row.previousElementSibling, row.nextElementSibling);
+        hold?.abort();
         children.disconnect();
         attributes.disconnect();
         style.remove();
@@ -307,7 +362,7 @@ function createPane(parent: Element) {
 }
 
 export function registerActivity(
-  button: HTMLButtonElement, agentId: string, kind: ActivityKind, failed: boolean,
+  button: HTMLButtonElement, source: ActivitySource,
   render: Activity["render"],
 ) {
   const row = button.closest(ROW);
@@ -327,5 +382,5 @@ export function registerActivity(
     pane = createPane(parent);
     panes.set(parent, pane);
   }
-  return pane.add({ row, button, agentId, kind, failed, render });
+  return pane.add({ row, button, ...source, render });
 }

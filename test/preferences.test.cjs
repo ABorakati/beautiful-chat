@@ -128,6 +128,25 @@ test("smart grouping persists across web clients and can yield to host folding",
   assert.equal(server.values.preferences.paseoToolFolding, true);
 });
 
+test("grouping reasoning cards and folding their text persist independently", async () => {
+  const server = host();
+  const first = harness("web").preferences;
+  await first.initializeEnhancerPreferences(server.rpc);
+  await first.updateEnhancerPreferences({
+    smartGrouping: true, paseoToolFolding: false, groupReasoning: true, collapseReasoning: false,
+  });
+  assert.equal(server.values.preferences.groupReasoning, true);
+  const next = harness("web").preferences;
+  await next.initializeEnhancerPreferences(server.rpc);
+  assert.equal(next.getEnhancerPreferences().groupReasoning, true);
+  assert.equal(next.getEnhancerPreferences().collapseReasoning, false);
+  await next.updateEnhancerPreferences({ groupReasoning: false });
+  assert.equal(server.values.preferences.groupReasoning, false);
+  assert.equal(next.getEnhancerPreferences().smartGrouping, true);
+  await next.updateEnhancerPreferences({ collapseReasoning: true });
+  assert.equal(next.getEnhancerPreferences().groupReasoning, false);
+});
+
 test("failed detail folding defaults off and persists independently of grouping", async () => {
   const server = host({ preferences: { smartGrouping: false, groupFailedCalls: false } });
   const first = harness("web").preferences;

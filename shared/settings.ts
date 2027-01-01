@@ -51,6 +51,7 @@ export const preferenceOverridesSchema = z.object({
   boldCustomColor: hex,
   paseoToolFolding: boolean,
   smartGrouping: boolean,
+  groupReasoning: boolean,
   groupFailedCalls: boolean,
   collapseFailedDetails: boolean,
   overviewReasoning: boolean,

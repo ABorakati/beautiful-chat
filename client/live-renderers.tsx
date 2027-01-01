@@ -42,7 +42,7 @@ import type { ToolCallPayload } from "./tool-call-data";
 import type { ToolCalloutData, ReasoningTraceData, NoticeCalloutData } from "../shared/contracts";
 import { revealPathRpc } from "../shared/file-rpc";
 import { useImageFile } from "./image-file";
-import { activityKind } from "./activity-kind";
+import { activityKind, type ActivityKind } from "./activity-kind";
 import { createActivityStore, registerActivity } from "./activity-groups";
 
 export type LiveToolCallPayload = ToolCallPayload;
@@ -92,39 +92,56 @@ export function LiveToolCallRenderer({
   // A relayed `custom` message without a readable envelope reads as prose.
   const displayData: ToolCalloutData =
     calloutData.tool === "system" ? { ...calloutData, tool: "note" } : calloutData;
-  const summary = useRef<HTMLButtonElement>(null);
   const envelope = calloutData.tool === "system" ? parseSystemEnvelope(calloutData.text ?? "") : null;
   const group = Platform.OS === "web" && typeof document !== "undefined" && !envelope &&
     preferences.smartGrouping && !preferences.paseoToolFolding;
   const activity = group ? activityKind(data, displayData, preferences.groupFailedCalls) : null;
-  const failed = data.status === "failed";
-  const [slot] = useState(createActivityStore);
-  const view = useSyncExternalStore(slot.subscribe, slot.read, slot.read);
   const manual = useRef<boolean | null>(null);
-  useLayoutEffect(() => {
-    if (activity && summary.current) return registerActivity(summary.current, agentId, activity, failed, slot.update);
-  }, [activity, agentId, failed, slot]);
-
   const at = timestamp.getTime();
   const itemKey = `tool:${data.callId ?? calloutData.title}:${at}`;
-  useEffect(() => {
-    if (!envelope && !calloutData.telemetry) noteTimelineItem(agentId, itemKey, at);
-  }, [agentId, itemKey, at, envelope, calloutData.telemetry]);
-
-  const mode = activity ? view.mode : "single";
-  const showHeader = mode === "open" || mode === "summary";
-  const showCard = mode !== "summary" && mode !== "member";
-  // Folded members keep only a mount point. Loading images, highlighting code
-  // and subscribing to workspace changes belong to the visible detail tree.
-  const card = showCard ? (
+  const card = (
     <ToolDetails agentId={agentId} theme={theme} calloutData={displayData} data={data}
       envelope={envelope} at={at} manual={manual} />
-  ) : null;
-  if (envelope || calloutData.telemetry) return card;
-  const feeds = mode === "member" ? null : (
-    <ToolFeeds agentId={agentId} itemKey={itemKey} theme={theme} at={at} />
   );
-  if (!activity) return <>{card}{feeds}</>;
+  if (envelope || calloutData.telemetry) return card;
+  if (!activity) return <>{card}<ToolFeeds agentId={agentId} itemKey={itemKey} theme={theme} at={at} /></>;
+  return (
+    <ActivityRow agentId={agentId} theme={theme} compact={layout.compact} itemKey={itemKey}
+      at={at} kind={activity} failed={data.status === "failed"}>
+      {card}
+    </ActivityRow>
+  );
+}
+
+// A folded member keeps only its mount point. Expensive card bodies are only
+// mounted when visible, including reasoning traces interleaved with tools.
+function ActivityRow({ agentId, theme, compact, itemKey, at, kind, failed = false, children }: {
+  agentId: string;
+  theme: PluginTheme;
+  compact: boolean;
+  itemKey: string;
+  at: number;
+  kind: ActivityKind;
+  failed?: boolean;
+  children: React.ReactNode;
+}) {
+  const summary = useRef<HTMLButtonElement>(null);
+  const [slot] = useState(createActivityStore);
+  const view = useSyncExternalStore(slot.subscribe, slot.read, slot.read);
+  useLayoutEffect(() => {
+    if (summary.current) {
+      return registerActivity(summary.current, { agentId, kind, failed, itemKey, at }, slot.update);
+    }
+  }, [kind, agentId, failed, slot, itemKey, at]);
+  useEffect(() => noteTimelineItem(agentId, itemKey, at), [agentId, itemKey, at]);
+
+  const { mode } = view;
+  const showHeader = mode === "open" || mode === "summary";
+  const showCard = mode !== "summary" && mode !== "member";
+  const tail = mode === "summary" ? view.tail : undefined;
+  const feeds = mode === "member" ? null : (
+    <ToolFeeds agentId={agentId} itemKey={tail?.itemKey ?? itemKey} theme={theme} at={tail?.at ?? at} />
+  );
   return (
     <View {...hostFontEscape}>
       <button
@@ -145,7 +162,7 @@ export function LiveToolCallRenderer({
           <>
             <span data-bc-icon="" aria-hidden="true">
               <svg viewBox="0 0 24 24" stroke="currentColor" fill="none"
-                strokeWidth={layout.compact ? 1.75 : 1.5} strokeLinecap="round" strokeLinejoin="round">
+                strokeWidth={compact ? 1.75 : 1.5} strokeLinecap="round" strokeLinejoin="round">
                 <path data-bc-lines="" d="M7 4h8 M7 9h12 M7 14h7 M3 4v13q0 2 2 2h16m-3-3 3 3-3 3" />
                 <path data-bc-right="" d="m9 6 6 6-6 6" />
                 <path data-bc-down="" d="m6 9 6 6 6-6" />
@@ -156,7 +173,7 @@ export function LiveToolCallRenderer({
           </>
         )}
       </button>
-      {showCard && <div data-bc-card="" style={{ borderLeftColor: theme.colors.border }}>{card}</div>}
+      {showCard && <div data-bc-card="" style={{ borderLeftColor: theme.colors.border }}>{children}</div>}
       {feeds}
     </View>
   );
@@ -267,20 +284,44 @@ export function LiveReasoningRenderer({
   agentId,
   item,
   theme,
+  layout,
   timestamp,
 }: PluginTimelineItemProps<LiveReasoningPayload>) {
+  const preferences = useEnhancerPreferences();
+  const data = item.data;
+  const manual = useRef<boolean | null>(null);
+  const reasoningVisible = useReasoningRowVisible(
+    agentId,
+    data.key ?? reasoningKey(data.text),
+    preferences.latestReasoningOnly && data.phase !== "streaming",
+  );
+  if (!reasoningVisible) return null;
+  const at = timestamp.getTime();
+  const itemKey = `reasoning:${at}`;
+  const card = <ReasoningDetails agentId={agentId} theme={theme} data={data} manual={manual} />;
+  if (Platform.OS === "web" && typeof document !== "undefined" && preferences.smartGrouping &&
+      preferences.groupReasoning && !preferences.paseoToolFolding && data.phase === "complete" && data.text.trim()) {
+    return (
+      <ActivityRow agentId={agentId} theme={theme} compact={layout.compact} itemKey={itemKey}
+        at={at} kind="reasoning">
+        {card}
+      </ActivityRow>
+    );
+  }
+  return <>{card}<ToolFeeds agentId={agentId} itemKey={itemKey} theme={theme} at={at} /></>;
+}
+
+function ReasoningDetails({ agentId, theme, data, manual }: {
+  agentId: string;
+  theme: PluginTheme;
+  data: LiveReasoningPayload;
+  manual: React.MutableRefObject<boolean | null>;
+}) {
   const preferences = useEnhancerPreferences();
   const tokens = useThemeTokens(theme.colors, preferences);
   useSelectionActions(tokens, preferences.selectionActions);
   usePointerGlow(preferences.pointerGlow);
   useFrostedGlass(preferences.frostedGlass);
-  const data = item.data;
-  const reasoningRowKey = data.key ?? reasoningKey(data.text);
-  const reasoningVisible = useReasoningRowVisible(
-    agentId,
-    reasoningRowKey,
-    preferences.latestReasoningOnly && data.phase !== "streaming",
-  );
   // The host owns the reveal cadence, so streamed reasoning animates the same
   // way it does in the native timeline instead of appearing in whole blocks.
   const revealed = useRevealedText(
@@ -327,26 +368,16 @@ export function LiveReasoningRenderer({
     };
   }, [data, revealed]);
 
-  const itemKey = `reasoning:${timestamp.getTime()}`;
   const hostAutoExpand = useHostAutoExpandReasoning();
   const defaultExpanded = reasoningStartsExpanded(preferences, hostAutoExpand);
 
-  if (!reasoningVisible) return null;
   return (
     <View {...surfaceProps(hostFontEscape, agentSurfaceProps(agentId))}>
       <ReasoningTrace
         data={reasoningData}
         tokens={tokens}
-        defaultExpanded={defaultExpanded}
-      />
-      <ChecklistFeed agentId={agentId} />
-      <ReasoningFeed agentId={agentId} />
-      <TimelineTailHub
-        agentId={agentId}
-        tokens={tokens}
-        itemKey={itemKey}
-        at={timestamp.getTime()}
-        kind="tool"
+        defaultExpanded={manual.current ?? defaultExpanded}
+        onExpansionChange={(open) => { manual.current = open; }}
       />
     </View>
   );

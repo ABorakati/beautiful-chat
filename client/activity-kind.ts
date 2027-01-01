@@ -1,7 +1,7 @@
 import type { ToolCalloutData } from "../shared/contracts";
 import type { ToolCallPayload } from "./tool-call-data";
 
-export type ActivityKind = "command" | "read" | "edit" | "message" | "sent" | "background" | "note" | "tool";
+export type ActivityKind = "command" | "read" | "edit" | "message" | "sent" | "background" | "note" | "tool" | "reasoning";
 
 // AskUserQuestion, request_user_input and mcp__paseo__respond_to_permission can
 // all arrive as plain text or generic calls, even when the host says "completed".

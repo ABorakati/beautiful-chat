@@ -242,6 +242,7 @@ Devicon brand marks, and the file-manager link.
 | Prompts | User Markdown | Format expanded prompts independently of Assistant markdown. Off by default. Disabling Enhanced prompt bubble remembers this choice. |
 | Prompts | Long prompts | Fold prompts over 15 or 30 lines to an 8-line preview. Paseo's own bubble does not fold. |
 | Timeline | Smart grouping | Combine adjacent finished tool cards and notes across turns into an expandable summary on desktop and web. |
+| Timeline | Include reasoning summaries | Group finished reasoning cards alongside tools. Streaming summaries remain separate until they finish. |
 | Timeline | Include failed calls | Keep the failure count visible in red on a folded summary. Disable this to leave failed cards outside groups. |
 | Timeline | Collapse failed details | Show the red failed label on the card header and open the error details on demand. Works independently of grouping. |
 | Timeline | Collapse when finished | Choose shell, write, edit, read, and other successful tool calls independently. Agent questions stay open. |
@@ -282,7 +283,7 @@ which has no `localStorage`.
 
 ## Smart grouping
 
-On desktop and web, **Smart grouping**, **Include failed calls** and **Collapse failed details**
+On desktop and web, **Smart grouping**, **Include reasoning summaries**, **Include failed calls** and **Collapse failed details**
 are off by default under **Settings → Plugins → Beautiful Chat → Timeline**.
 
 Paseo's **Collapse turns** counts work in a completed turn. Expand the native summary to
@@ -296,7 +297,14 @@ the cards under a single indent rail. Each tool's inline timestamp folds with th
 Expand it to see compact time cards and the original fork and metrics controls. Reply
 durations and footers outside the group keep their normal styling and position.
 
-![A summary of commands, an agent message and a task update, collapsed and expanded](docs/images/smart-grouping.png)
+![A shell command between two reasoning summaries and a failed task, folded and expanded](docs/images/smart-grouping.png)
+
+With **Include reasoning summaries** on, a command between two finished reasoning
+summaries joins both in one line. A single finished reasoning card also gets a compact
+disclosure. **Fold reasoning summaries** controls the text inside each card when shown.
+
+Opening and closing a group keeps its button on the first row. The chat briefly corrects
+position changes while the rows settle. Scrolling or pressing a key releases the hold.
 
 The summary counts tool calls, including notes for agent messages and background tasks.
 With **Include failed calls** enabled, even a single failed tool gets a summary with a red
